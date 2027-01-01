@@ -17,6 +17,7 @@ import { isAddressTuple, parseAddress, renderAddress } from "./address.mjs";
 import { locatedFinding } from "./diagnostics.mjs";
 import { checkOccupationChoice } from "./occupation-choice.mjs";
 import { isErrorFinding, referenceSeverity } from "./reference-warnings.mjs";
+import { GM_TAG, SPOILER } from "./spoiler-aliases.mjs";
 
 const isMap = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const isText = (value) => typeof value === "string" && value.trim().length > 0;
@@ -38,7 +39,7 @@ function publicGuide(note) {
     return !(Array.isArray(tags) ? tags : [tags]).some(
         (tag) =>
             typeof tag === "string" &&
-            ["gm", "draft"].includes(tag.trim().replace(/^#/, "").toLowerCase()),
+            [GM_TAG, SPOILER, "draft"].includes(tag.trim().replace(/^#/, "").toLowerCase()),
     );
 }
 

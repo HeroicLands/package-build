@@ -267,7 +267,9 @@ export function scanFigures(source, { resolveRole = () => undefined } = {}) {
                     continue;
                 }
                 if (
-                    /^ *:::(?:[ \t]+\{.*\}|(?:secret|info|warn)\b.*)?[ \t]*$/.test(lines[bodyEnd])
+                    /^ *:::(?:[ \t]+\{.*\}|(?:secret|spoiler|info|warn)\b.*)?[ \t]*$/.test(
+                        lines[bodyEnd],
+                    )
                 ) {
                     if (/^ *:::[ \t]*$/.test(lines[bodyEnd])) depth--;
                     else depth++;

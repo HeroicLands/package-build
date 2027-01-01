@@ -47,6 +47,7 @@ import { slugify } from "./content-slug.mjs";
 import MarkdownIt from "markdown-it";
 import { blockTokens } from "./markdown-blocks.mjs";
 import { parseExtensionAttributes, refusedAttributeFindings } from "./extension-attributes.mjs";
+import { SECRET, SPOILER, spoilerClass } from "./spoiler-aliases.mjs";
 import { scanVerse, renderVerse } from "./content-verse.mjs";
 import { renderScroll, scanScrolls } from "./content-scroll.mjs";
 import { WITHHELD_CLASS, parseHeadingLine, withheldSections } from "./heading-attributes.mjs";
@@ -89,6 +90,10 @@ function escapeAttribute(value) {
  *
  * A block reaches `blocks` only when it is well formed and closed; everything
  * else is a finding, and the surrounding blocks are unaffected.
+ *
+ * `:::spoiler` opens a `secret` block, and the class `.spoiler` on a div is
+ * read as `.secret`: a block reports the name `secret` whichever spelling
+ * opened it.
  *
  * @param {string} source - Markdown that may contain named blocks.
  * @returns {{blocks: Array<{name: string, title: string, id: string, classes: string[], attributes: Record<string, string>, start: number, end: number, body: string}>, errors: Array<{line: number, column: number, message: string, rule?: string}>, unsafeSecrets: Array<{line: number, column: number}>}}
@@ -138,7 +143,8 @@ export function scanBlocks(source) {
             continue;
         }
         if (!close && !named && !div) continue;
-        const name = named?.[1] ?? "div",
+        // `:::spoiler` is the `spoiler` spelling of `:::secret`, read as it.
+        const name = named?.[1] === SPOILER ? SECRET : (named?.[1] ?? "div"),
             raw = named?.[2] ?? div?.[1] ?? "";
         const at = { line: i + 1, column: line.indexOf(":::") + 1 };
         const node = { start: i, name, parent: stack.at(-1), closed: false, rejected: false };
@@ -149,7 +155,7 @@ export function scanBlocks(source) {
         const assignedClasses = secretAttributes.assignments
             .filter(({ key }) => key.toLowerCase() === "class")
             .flatMap(({ value }) =>
-                value.split(/\s+/).map((part) => part.replace(/^['"]|['"]$/g, "")),
+                value.split(/\s+/).map((part) => spoilerClass(part.replace(/^['"]|['"]$/g, ""))),
             );
         if (
             name === "secret" ||

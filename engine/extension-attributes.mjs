@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { SECRET, SPOILER, spoilerClass } from "./spoiler-aliases.mjs";
+
 /**
  * A name an id, a class or an attribute key may carry.
  *
@@ -15,6 +17,9 @@ const NAME = /^[A-Za-z][A-Za-z0-9_-]*$/;
 /**
  * Read the shared braced attribute grammar used by body extensions.
  * Callers validate which names and classes their extension understands.
+ *
+ * The class `.spoiler` is read as `.secret`, so every construct that takes a
+ * class sees one name for the spoiler mark; writing both is a duplicate.
  * @param {string} source - Text inside the braces.
  * @param {object} [options={}]
  * @param {RegExp} [options.idPattern=NAME] - What an `#id` may be named. A
@@ -36,6 +41,7 @@ export function parseExtensionAttributes(source, { idPattern = NAME, positions =
         ...(positions ? { positions: {} } : {}),
     };
     const assignments = [];
+    const writtenClasses = new Set();
     Object.defineProperty(result, "assignments", { value: assignments, enumerable: false });
     const problemRules = result.problemRules;
     Object.defineProperty(result, "problemRules", { value: problemRules, enumerable: false });
@@ -66,9 +72,17 @@ export function parseExtensionAttributes(source, { idPattern = NAME, positions =
                         "an attribute list has more than one id",
                     );
                 else result.id = name;
-            } else if (result.classes.includes(name)) {
-                problem("content.attribute-class-duplicate", `class .${name} is written twice`);
-            } else result.classes.push(name);
+            } else if (result.classes.includes(spoilerClass(name))) {
+                problem(
+                    "content.attribute-class-duplicate",
+                    writtenClasses.has(name) ?
+                        `class .${name} is written twice`
+                    :   `classes .${SECRET} and .${SPOILER} are two spellings of one class`,
+                );
+            } else {
+                writtenClasses.add(name);
+                result.classes.push(spoilerClass(name));
+            }
             continue;
         }
         const key = /^[A-Za-z][A-Za-z0-9_-]*/.exec(text.slice(at))?.[0];

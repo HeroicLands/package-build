@@ -11,7 +11,8 @@
  * missing, unlabelled, unused or ambiguous, that names something unwritten, or
  * that names a note of an unexpected type.
  * A few name a figure derived across notes that does not add up, or a content
- * table whose query the database refuses. A corpus grows by hand over time, so
+ * table whose query the database refuses, and one counts the spoiler marks a
+ * note writes in the `secret` spelling. A corpus grows by hand over time, so
  * such a finding informs the author and never stops a build. A link renders its
  * label marked unresolved, a field that needs the target is left out, an
  * embedded item that names nothing is skipped, and a failed table is omitted.
@@ -50,6 +51,7 @@ export const REFERENCE_WARNING_RULES = Object.freeze(
         "compile.address-field-uuid-missing",
         "compile.asset-alternative-unshipped",
         "compile.asset-stand-in-missing",
+        "content.deprecated-spoiler-spelling",
         "content.footnote-undefined",
         "content.footnote-unused",
         "content.run-language-unknown",

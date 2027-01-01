@@ -30,7 +30,7 @@ import { collectAnchors } from "./anchors.mjs";
 import { SCENE_ROLE_LISTS, scenarioRoleUnion } from "./scenario-scenes.mjs";
 import { keyCaseCollisionDiagnostics } from "./key-case-collisions.mjs";
 import { expandContentTables, skippedSqlResult } from "./content-tables.mjs";
-import { NOTE_VOCABULARY, isGmNote, isDraftNote } from "./note-vocabulary.mjs";
+import { GM_TAG, NOTE_VOCABULARY, SPOILER_TAG, isGmNote, isDraftNote } from "./note-vocabulary.mjs";
 import { encodeAddresses, flattenPublishedAddresses } from "./address-values.mjs";
 import { EVENT_COLUMNS, EVENT_SORT_COLUMNS, eventCalendars, eventRows } from "./event-rows.mjs";
 import { reckoningContext } from "./reckoning-markers.mjs";
@@ -1065,6 +1065,31 @@ function withNameSort(record) {
 }
 
 /**
+ * The record with both spellings of the audience tag in `tags`, where it
+ * carries either.
+ *
+ * `gm` and `spoiler` are one tag. A GM note's `tags` holds `gm` and then
+ * `spoiler`, in the place the first of them was written, so a query filtering
+ * on `list_contains(tags, 'gm')` and one filtering on
+ * `list_contains(tags, 'spoiler')` select the same rows.
+ *
+ * @param {object} record - An index record.
+ * @returns {object} The record, with its `tags` completed where it is a GM note.
+ */
+function withAudienceTags(record) {
+    if (!isGmNote(record)) return record;
+    const audience = (entry) =>
+        typeof entry === "string" &&
+        [GM_TAG, SPOILER_TAG].includes(entry.trim().replace(/^#/, "").toLowerCase());
+    const tags = [];
+    for (const entry of Array.isArray(record.tags) ? record.tags : [record.tags]) {
+        if (!audience(entry)) tags.push(entry);
+        else if (!tags.includes(GM_TAG)) tags.push(GM_TAG, SPOILER_TAG);
+    }
+    return { ...record, tags };
+}
+
+/**
  * Create the note and documentation journal relations, and the ladder one of them
  * derives.
  *
@@ -1077,6 +1102,9 @@ function withNameSort(record) {
  * list_contains(tags, 'draft')    → draft
  * otherwise                       → full
  * ```
+ *
+ * A GM note's `tags` column holds both `gm` and `spoiler`, so a filter on
+ * either spelling of the audience tag selects the same rows.
  *
  * The derivation lives here and nowhere else. Nothing is stored in the index,
  * no note can author it, and no query repeats the `CASE` — the same rule that
@@ -1126,7 +1154,7 @@ async function createRelations(connection, file, records, prefix = "", audience 
             records
                 .map((record) =>
                     JSON.stringify({
-                        record: sortKeysDeep(withNameSort(record)),
+                        record: sortKeysDeep(withNameSort(withAudienceTags(record))),
                         visible:
                             shared ? !isGmNote(record) : audience !== "public" || !isGmNote(record),
                     }),

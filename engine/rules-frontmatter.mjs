@@ -15,6 +15,14 @@ export const FRONTMATTER_RULES = ownedBy(
             description: "A GM note does not contain secret markup.",
         },
         {
+            code: "content.deprecated-spoiler-spelling",
+            description: "A note writes its spoiler marks in the `spoiler` spelling.",
+        },
+        {
+            code: "frontmatter.spoiler-key-conflict",
+            description: "A map does not state `secret` and `spoiler` with different values.",
+        },
+        {
             code: "frontmatter.archetypes-required",
             description: "A character or NPC declares an archetype.",
         },

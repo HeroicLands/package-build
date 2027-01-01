@@ -64,6 +64,7 @@ import { referenceSeverity } from "./reference-warnings.mjs";
 // The declared tag vocabulary, which is where `draft` is stated. Read
 // from there rather than respelt, so the tag and its one reader cannot drift.
 import { isGmNote, isDraftNote } from "./note-vocabulary.mjs";
+import { normalizeSpoilerFrontmatter } from "./spoiler-aliases.mjs";
 import { DERIVED_PACKED_TYPES, NEVER_PACKED_TYPES } from "./note-claims.mjs";
 import { expandContentTables } from "./content-tables.mjs";
 import { scanFigures } from "./content-figures.mjs";
@@ -231,7 +232,9 @@ export function renderFoundryMarkdown(
  * an offset within `body` into a position a diagnostic can name — see
  * {@link positionInBody}. If the file has no frontmatter block, returns
  * `{ frontmatter: null, body: "", description: "", raw }` and no
- * position: there is no body to have one.
+ * position: there is no body to have one. The frontmatter reads each
+ * `spoiler` spelling as its `secret` or `gm` name; see
+ * {@link module:engine/spoiler-aliases.normalizeSpoilerFrontmatter}.
  * @param {string} filePath - Markdown file to read.
  * @param {object} [opts]
  * @param {object} [opts.addressContext] - Address defaults for decoded fields.
@@ -253,7 +256,7 @@ export function parseMarkdownFile(
     }
     let frontmatter;
     try {
-        frontmatter = yaml.parse(fmMatch.yaml) || {};
+        frontmatter = normalizeSpoilerFrontmatter(yaml.parse(fmMatch.yaml) || {});
     } catch (err) {
         const firstLine = String(err.message).split("\n", 1)[0];
         const message = firstLine.replace(/ at line \d+, column \d+.*$/, "");

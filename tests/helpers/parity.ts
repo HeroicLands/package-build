@@ -348,6 +348,54 @@ function buildIndexed(root: string): Rendered {
     };
 }
 
+/** Every file below a directory, keyed by its path below it, with `root` written as `<root>`. */
+function filesBelow(dir: string, root: string): Map<string, string> {
+    const files = new Map<string, string>();
+    if (!fs.existsSync(dir)) return files;
+    for (const file of fs.readdirSync(dir, { recursive: true, encoding: "utf8" }).sort()) {
+        const at = path.join(dir, file);
+        if (fs.statSync(at).isFile())
+            files.set(file, fs.readFileSync(at, "utf8").replaceAll(root, "<root>"));
+    }
+    return files;
+}
+
+/** Every file the Foundry packs, the website and the book write for a fixture copy. */
+export interface Outputs {
+    /** The pack JSON, by path below `build/packs-json`. */
+    foundry: Map<string, string>;
+    /** The site's files, by path below the site's output directory. */
+    web: Map<string, string>;
+    /** The book's Typst source, by path below `build/dist`. */
+    book: Map<string, string>;
+    /**
+     * What the Foundry and book runs printed, with the copy's root written as
+     * `<root>` and no log timestamps.
+     */
+    findings: string;
+}
+
+/**
+ * Render a fixture copy for the Foundry packs, the website and the book, as
+ * {@link buildParity} does, and read back every file each target wrote.
+ *
+ * @param root - A copy made by {@link copyFixture}.
+ * @returns The files of each target, with the copy's root written as `<root>`.
+ */
+export async function buildOutputs(root: string): Promise<Outputs> {
+    const foundry = buildFoundry(root);
+    const book = buildBook(root);
+    const { out } = await buildHtmlSite(root);
+    return {
+        foundry: filesBelow(path.join(root, "build", "packs-json"), root),
+        web: filesBelow(out, root),
+        book: filesBelow(path.join(root, "build", "dist"), root),
+        findings: `${foundry.findings}\n${book.findings}`
+            .replaceAll(root, "<root>")
+            .replace(/\[\d{4}-\d\d-\d\dT[\d:.]+Z\] /g, ""),
+    };
+}
+
 /**
  * Build the fixture for every target.
  *

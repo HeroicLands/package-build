@@ -39,6 +39,17 @@ whole-corpus run, such as a nightly build, reports these warnings for an
 author to review.
 `settlement.tribute-to` warns when a target is unresolved and errors when its value is invalid.
 
+Every spoiler mark has two spellings, and both are accepted.
+`:::spoiler` and `:::secret` open the same block.
+`.spoiler` and `.secret` are the same class on a heading, a span, a div or a link.
+`spoiler: true` and `secret: true` are the same flag.
+The tags `spoiler` and `gm` mark the same GM note.
+A note renders the same output on every surface whichever spelling it uses.
+The warning `content.deprecated-spoiler-spelling` counts the marks a note
+writes in the `secret` spelling, once per note. The error
+`frontmatter.spoiler-key-conflict` reports a map that states `secret` and
+`spoiler` with different values.
+
 - `actor.item-model-documentation-unpublished`
 - `actor.item-model-unresolved`
 - `actor.item-predefined-missing`
@@ -63,6 +74,7 @@ author to review.
 - `compile.address-field-uuid-missing`
 - `compile.asset-alternative-unshipped`
 - `compile.asset-stand-in-missing`
+- `content.deprecated-spoiler-spelling`
 - `content.footnote-undefined`
 - `content.footnote-unused`
 - `content.run-language-unknown`
@@ -777,6 +789,7 @@ author to review.
 | `content.culture-conflict`                       | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | The culture sources for a note agree.                                                                                             |
 | `content.dependency-index-record`                | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A dependency index record uses the supported address format.                                                                      |
 | `content.dependency-index-unusable`              | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A dependency content index is usable.                                                                                             |
+| `content.deprecated-spoiler-spelling`            | `lint`                                     | yes      | note             | A note writes its spoiler marks in the `spoiler` spelling.                                                                        |
 | `content.derived-field`                          | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A note cannot declare a derived index field.                                                                                      |
 | `content.duplicate-address`                      | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A note address identifies one note in its package.                                                                                |
 | `content.empty-tree`                             | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A content tree contains at least one content note.                                                                                |
@@ -1162,6 +1175,7 @@ author to review.
 | `frontmatter.social-tie-target-unresolved`       | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A social tie target resolves.                                                                                                     |
 | `frontmatter.social-tie-term-invalid`            | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A social tie uses a declared relationship term.                                                                                   |
 | `frontmatter.social-ties-map`                    | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A being’s social ties are a map.                                                                                                  |
+| `frontmatter.spoiler-key-conflict`               | `lint`                                     | yes      | note             | A map does not state `secret` and `spoiler` with different values.                                                                |
 | `frontmatter.subtype-charset`                    | `lint`                                     | yes      | note             | A subtype uses the address character set.                                                                                         |
 | `frontmatter.subtype-forbidden`                  | `lint`                                     | yes      | note             | A note declares a subtype only when its type accepts one.                                                                         |
 | `frontmatter.subtype-unknown`                    | `lint`                                     | yes      | note             | A subtype belongs to the type's declared vocabulary.                                                                              |

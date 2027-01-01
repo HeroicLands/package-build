@@ -3737,7 +3737,8 @@ note each journal documents. Dependencies expose the same relation, for example
 every nested object is inferred as a struct. A field a note type does not carry
 reads `NULL` rather than failing. `data.culture` is the one field that reads as
 a derived value: the note's own culture, or the one it inherits. See
-[Culture in the index](#culture-in-the-index).
+[Culture in the index](#culture-in-the-index). A GM note's `tags` holds both `gm`
+and `spoiler`, so a filter on either tag selects the same rows.
 
 **`notes` leaves out stubs; `entries` does not.** Both carry a derived `nameSort`
 column — the note's `name.sort` when it declares one, otherwise its `name.full`,

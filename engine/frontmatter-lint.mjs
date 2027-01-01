@@ -64,6 +64,7 @@ import {
     validateSettlementExceptions,
 } from "./settlement-tables.mjs";
 import { listed, nearest } from "./near-miss.mjs";
+import { spoilerSpellingFindings } from "./spoiler-spellings.mjs";
 import { checkDataKeys, fitsKind, isPlainMap, pathLabel } from "./data-keys.mjs";
 import {
     DEMONYM_SUBTYPES,
@@ -1548,6 +1549,7 @@ export function lintNote(
             null
         :   settlementNoteAddress(note, index?.contentPackage ?? addressContext?.package);
     const ruleFields = (rule) => ({ rule, ...(ownAddress ? { address: ownAddress } : {}) });
+    findings.push(...spoilerSpellingFindings(note, ruleFields));
     if (isGmNote(fm) && typeof note.body === "string") {
         const body = note.body;
         const rawSource = String(note.raw ?? "");

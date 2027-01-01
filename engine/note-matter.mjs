@@ -18,6 +18,7 @@
 import YAML from "yaml";
 import { dump } from "js-yaml";
 import { splitFrontmatter } from "./diagnostics.mjs";
+import { normalizeSpoilerFrontmatter } from "./spoiler-aliases.mjs";
 
 /**
  * A page split at its frontmatter.
@@ -34,6 +35,9 @@ import { splitFrontmatter } from "./diagnostics.mjs";
 /**
  * Split a page's frontmatter from its body and parse it.
  *
+ * Each `spoiler` spelling in the frontmatter reads as its `secret` or `gm`
+ * name, as the content index reads it.
+ *
  * @param {string} source - The complete Markdown source.
  * @returns {NoteMatter} The parsed frontmatter, the body and the YAML source.
  * @throws {Error} The `yaml` parse error, where the frontmatter is not YAML.
@@ -41,7 +45,11 @@ import { splitFrontmatter } from "./diagnostics.mjs";
 export function readMatter(source) {
     const fence = splitFrontmatter(source);
     if (!fence) return { data: {}, content: source, matter: "" };
-    return { data: YAML.parse(fence.yaml) ?? {}, content: fence.body, matter: fence.yaml };
+    return {
+        data: normalizeSpoilerFrontmatter(YAML.parse(fence.yaml) ?? {}),
+        content: fence.body,
+        matter: fence.yaml,
+    };
 }
 
 /**

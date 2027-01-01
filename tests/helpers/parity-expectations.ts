@@ -2041,3 +2041,156 @@ function figure(kind: string, probe: string, label: string): Construct {
         book: { sees: [typst] },
     };
 }
+
+/** One spoiler mark, as a note of the fixture writes it in each spelling. */
+export interface SpoilerSpelling {
+    /** What the construct is, in a reader's words. */
+    summary: string;
+    /** The note's path below the fixture's content directory. */
+    file: string;
+    /** The note, written with `:::secret`, `.secret`, `secret: true` or `gm`. */
+    secret: string;
+    /** The same note, written with `:::spoiler`, `.spoiler`, `spoiler: true` or `spoiler`. */
+    spoiler: string;
+    /** Text every target's output carries, so the construct is known to have rendered. */
+    rendered: string;
+    /** A note the construct's note names, the same in both spellings. */
+    companion?: { file: string; text: string };
+}
+
+/**
+ * The configuration the fixture gains beside the spoiler notes: an Item pack,
+ * so an affiliation note compiles.
+ */
+export const SPOILER_CONFIG = {
+    itemBuilders: ["sohl"],
+    systems: { sohl: { compatibility: { verified: "0.9.0" } } },
+    pack: { name: "items", label: "Items", type: "Item", system: "sohl", mayBeEmpty: true },
+};
+
+/** A note of the fixture, with its frontmatter. */
+function fixtureNote(frontmatter: string, body: string): string {
+    return `---\n${frontmatter}\n---\n\n${body}\n`;
+}
+
+/**
+ * Every spoiler mark in both its spellings. Each entry is a note added to the
+ * parity fixture, once in each spelling, and every target must write the same
+ * bytes for both.
+ */
+export const SPOILER_SPELLINGS: Record<string, SpoilerSpelling> = {
+    block: {
+        summary: "A spoiler block, bare, titled and as a div class.",
+        file: "Lore/lore-spoilerblock.md",
+        secret: fixtureNote(
+            "type: lore\nsubType: concept\nshortcode: spoilerblock\nname:\n    full: The Spoiler Block",
+            ":::secret\nThe ledger is forged.\n:::\n\n" +
+                ':::secret {title="For the GM"}\nThe clerk forged it.\n:::\n\n' +
+                "::: {.secret}\nThe seal is a copy.\n:::",
+        ),
+        spoiler: fixtureNote(
+            "type: lore\nsubType: concept\nshortcode: spoilerblock\nname:\n    full: The Spoiler Block",
+            ":::spoiler\nThe ledger is forged.\n:::\n\n" +
+                ':::spoiler {title="For the GM"}\nThe clerk forged it.\n:::\n\n' +
+                "::: {.spoiler}\nThe seal is a copy.\n:::",
+        ),
+        rendered: "The ledger is forged.",
+    },
+    heading: {
+        summary: "A heading that withholds the section it opens.",
+        file: "Lore/lore-spoilerheading.md",
+        secret: fixtureNote(
+            "type: lore\nsubType: concept\nshortcode: spoilerheading\nname:\n    full: The Spoiler Heading",
+            "# The Taproom {#taproom}\n\nAle and a fire.\n\n" +
+                "# The Back Room {#back-room .secret}\n\nThe smugglers meet here.",
+        ),
+        spoiler: fixtureNote(
+            "type: lore\nsubType: concept\nshortcode: spoilerheading\nname:\n    full: The Spoiler Heading",
+            "# The Taproom {#taproom}\n\nAle and a fire.\n\n" +
+                "# The Back Room {#back-room .spoiler}\n\nThe smugglers meet here.",
+        ),
+        rendered: "The smugglers meet here.",
+    },
+    span: {
+        summary: "An inline spoiler span, alone and beside another class.",
+        file: "Lore/lore-spoilerspan.md",
+        secret: fixtureNote(
+            "type: lore\nsubType: concept\nshortcode: spoilerspan\nname:\n    full: The Spoiler Span",
+            "The key is [under the stair]{.secret}, and the map is [in the chest]{#chest .secret}.",
+        ),
+        spoiler: fixtureNote(
+            "type: lore\nsubType: concept\nshortcode: spoilerspan\nname:\n    full: The Spoiler Span",
+            "The key is [under the stair]{.spoiler}, and the map is [in the chest]{#chest .spoiler}.",
+        ),
+        rendered: "under the stair",
+    },
+    link: {
+        summary: "A link marked as a spoiler by its attribute.",
+        file: "Lore/lore-spoilerlink.md",
+        secret: fixtureNote(
+            "type: lore\nsubType: concept\nshortcode: spoilerlink\nname:\n    full: The Spoiler Link",
+            "The forger works at [[place-harbor|the harbor]]{.secret}. The meeting is in " +
+                "[[lore-spoilerheading#back-room|the back room]].",
+        ),
+        spoiler: fixtureNote(
+            "type: lore\nsubType: concept\nshortcode: spoilerlink\nname:\n    full: The Spoiler Link",
+            "The forger works at [[place-harbor|the harbor]]{.spoiler}. The meeting is in " +
+                "[[lore-spoilerheading#back-room|the back room]].",
+        ),
+        rendered: "The forger works at",
+    },
+    key: {
+        summary: "A government reference flagged as a spoiler.",
+        file: "Places/place-spoilertown.md",
+        secret: fixtureNote(
+            "type: place\nsubType: settlement\nshortcode: spoilertown\ntags: [harbor]\nname:\n    full: Spoiler Town\n" +
+                "data:\n    parents: []\n    notes: A market town.\n    population: { actual: null }\n" +
+                "    government: { ref: affiliation-forgers, secret: true }",
+            "A market town run in secret by forgers.",
+        ),
+        spoiler: fixtureNote(
+            "type: place\nsubType: settlement\nshortcode: spoilertown\ntags: [harbor]\nname:\n    full: Spoiler Town\n" +
+                "data:\n    parents: []\n    notes: A market town.\n    population: { actual: null }\n" +
+                "    government: { ref: affiliation-forgers, spoiler: true }",
+            "A market town run in secret by forgers.",
+        ),
+        rendered: "A market town run in secret by forgers.",
+        companion: {
+            file: "Lore/affiliation-forgers.md",
+            text: fixtureNote(
+                "type: affiliation\nsubType: guild\nshortcode: forgers\nname:\n    full: The Forgers",
+                "A guild of forgers.",
+            ),
+        },
+    },
+    tag: {
+        summary: "A note tagged for the GM.",
+        file: "Lore/lore-spoilertag.md",
+        secret: fixtureNote(
+            "type: lore\nsubType: concept\nshortcode: spoilertag\ntags: [gm, harbor]\nname:\n    full: The Spoiler Tag",
+            "The harbormaster takes bribes.",
+        ),
+        spoiler: fixtureNote(
+            "type: lore\nsubType: concept\nshortcode: spoilertag\ntags: [spoiler, harbor]\nname:\n    full: The Spoiler Tag",
+            "The harbormaster takes bribes.",
+        ),
+        rendered: "The harbormaster takes bribes.",
+    },
+    sql: {
+        summary: "A GM note's query filtering on the GM tag, and the tags it reads.",
+        file: "Lore/lore-spoilersql.md",
+        secret: fixtureNote(
+            "type: lore\nsubType: concept\nshortcode: spoilersql\ntags: [gm, harbor]\nname:\n    full: The Spoiler Query",
+            "The GM notes are listed below.\n\n" +
+                "```sql {allow-empty=true}\nSELECT shortcode FROM notes WHERE list_contains(tags, 'gm') ORDER BY shortcode\n```\n\n" +
+                "```sql {allow-empty=true}\nSELECT shortcode, tags FROM notes WHERE shortcode = 'spoilertag'\n```",
+        ),
+        spoiler: fixtureNote(
+            "type: lore\nsubType: concept\nshortcode: spoilersql\ntags: [spoiler, harbor]\nname:\n    full: The Spoiler Query",
+            "The GM notes are listed below.\n\n" +
+                "```sql {allow-empty=true}\nSELECT shortcode FROM notes WHERE list_contains(tags, 'spoiler') ORDER BY shortcode\n```\n\n" +
+                "```sql {allow-empty=true}\nSELECT shortcode, tags FROM notes WHERE shortcode = 'spoilertag'\n```",
+        ),
+        rendered: "spoilertag",
+    },
+};

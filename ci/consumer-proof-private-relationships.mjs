@@ -18,6 +18,7 @@ import { scanBlocks } from "../engine/content-blocks.mjs";
 import { scanSpans } from "../engine/content-spans.mjs";
 import { scanHeadingAttributes } from "../engine/heading-attributes.mjs";
 import { isGmNote } from "../engine/note-vocabulary.mjs";
+import { flaggedSpoiler } from "../engine/spoiler-aliases.mjs";
 
 /** The exact retained source commit required by the relationship overlay. */
 export const PRIVACY_SOURCE_SHA = "1a3a95966e3538b6fd1e13fdf2d8bb36e9aac423";
@@ -105,13 +106,13 @@ export function verifyPrivateIndex(source, published) {
         const matches = published.filter((entry) => identity(entry) === identity(record));
         const own = matches.filter((entry) => !entry.documents);
         assert.equal(own.length, 1, `${identity(record)}: published source`);
-        if ((record.tags ?? []).includes("gm")) {
+        if (isGmNote(record)) {
             assert.ok(own[0].tags?.includes("gm"), `${identity(record)}: GM tag`);
             for (const companion of matches.filter((entry) => entry.documents))
                 assert.ok(companion.tags?.includes("gm"), `${identity(record)}: GM companion tag`);
         }
         for (const key of ["government", "seat"]) {
-            if (record.data?.[key]?.secret === true)
+            if (flaggedSpoiler(record.data?.[key]))
                 assert.ok(!Object.hasOwn(own[0].data ?? {}, key), `public ${key} field`);
         }
     }
@@ -262,7 +263,7 @@ function prepare(proof) {
     assert.equal(source.length, 14, "complete real-source slice");
     assert.equal(new Set(source.map(identity)).size, 14, "unique source identities");
     assert.equal(
-        source.filter((record) => record.tags?.includes("gm")).length,
+        source.filter((record) => isGmNote(record)).length,
         12,
         "all GM people and polities retained",
     );
@@ -317,7 +318,7 @@ async function verify(proof) {
         .filter(Boolean)
         .map((line) => flattenPublishedAddresses(JSON.parse(line)));
     verifyPrivateIndex(source, published);
-    const publicAddresses = source.filter((record) => !record.tags?.includes("gm")).map(addressOf);
+    const publicAddresses = source.filter((record) => !isGmNote(record)).map(addressOf);
     const figures = verifyPopulationIndex(source, published, publicAddresses);
     const docs = (config.packs ?? [])
         .filter((pack) => !pack.prebuilt)
@@ -443,7 +444,7 @@ async function verify(proof) {
         const rows = text.split("\n").filter(Boolean).map(JSON.parse);
         for (const being of source.filter((entry) => entry.type === "being")) {
             for (const [body, standing] of Object.entries(being.data?.affiliations ?? {})) {
-                if (standing?.secret !== true) continue;
+                if (!flaggedSpoiler(standing)) continue;
                 const owner = canonicalKey(
                     "thalorna",
                     "note",
@@ -486,7 +487,7 @@ async function verify(proof) {
                 1,
                 "one unchanged captured source, including its frontmatter and prose",
             );
-            if (authored.tags?.includes("gm")) {
+            if (isGmNote(authored)) {
                 const companions = session.records.filter(
                     (entry) => entry.documents && identity(entry) === identity(record),
                 );

@@ -352,6 +352,7 @@ An addressed content note accepts exactly these top-level keys, in this order: `
 | ------------------------- | --------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `DRAFT_TAG`               | `const DRAFT_TAG`                             | —                                               | naming the declared tag that marks a note as unfinished                                                                       |
 | `GM_TAG`                  | `const GM_TAG`                                | —                                               | naming the declared tag that marks a published GM spoiler                                                                     |
+| `SPOILER_TAG`             | `const SPOILER_TAG`                           | —                                               | naming the `spoiler` spelling of the GM tag, which marks the same note                                                        |
 | `BEING_ARCHETYPES`        | `const BEING_ARCHETYPES`                      | `Readonly<Record<string, string>>`              | looking up the case-sensitive being archetypes and their meanings                                                             |
 | `BEING_LOOK_VOCABULARY`   | `const BEING_LOOK_VOCABULARY`                 | `Readonly<Record<string, readonly LookWord[]>>` | reading the closed words a being's gender, frame and appearance take, each with its label and meaning, keyed by `data:` field |
 | `NOTE_VOCABULARY`         | `const NOTE_VOCABULARY`                       | —                                               | looking up, per content type, its `data:` field list and its closed `subType` values                                          |
@@ -4139,6 +4140,8 @@ one of them a status:
 | `engine/site-theme`                       | internal  |
 | `engine/social-tie-terms`                 | internal  |
 | `engine/social-ties`                      | internal  |
+| `engine/spoiler-aliases`                  | internal  |
+| `engine/spoiler-spellings`                | internal  |
 | `engine/sql-memory-limit`                 | internal  |
 | `engine/sql-tables`                       | internal  |
 | `engine/sql-timings`                      | internal  |

@@ -130,6 +130,7 @@ import { MAX_NESTING } from "./adventure-limits.mjs";
 import { checkOccupations, checkChargen } from "./chargen.mjs";
 import { checkItems, checkCultureItems, checkItemNote } from "./item-entries.mjs";
 import { SECRET_REFERENCE_FIELDS } from "./secret-reference-terms.mjs";
+import { GM_TAG, SPOILER } from "./spoiler-aliases.mjs";
 import { cultureField } from "./culture-terms.mjs";
 import {
     checkCultureChoice,
@@ -2180,8 +2181,15 @@ function checkPlacePurpose(note) {
  */
 export const DRAFT_TAG = "draft";
 
-/** A note intended for the GM rather than the player-facing outputs. */
-export const GM_TAG = "gm";
+/**
+ * A note intended for the GM rather than the player-facing outputs.
+ *
+ * {@link SPOILER_TAG} is the same tag in its `spoiler` spelling.
+ */
+export { GM_TAG };
+
+/** The `spoiler` spelling of {@link GM_TAG}: a note carrying either is a GM note. */
+export const SPOILER_TAG = SPOILER;
 
 /**
  * The tags that **classify** a note, grouped by what they classify.
@@ -2313,7 +2321,7 @@ export const DECLARED_TAGS = Object.freeze({
     /** A note's working state, which any note may carry. */
     state: Object.freeze({ types: null, tags: Object.freeze([DRAFT_TAG]) }),
     /** Who may read a completed note. */
-    audience: Object.freeze({ types: null, tags: Object.freeze([GM_TAG]) }),
+    audience: Object.freeze({ types: null, tags: Object.freeze([GM_TAG, SPOILER_TAG]) }),
 });
 
 /**
@@ -2398,9 +2406,9 @@ export function isDraftNote(fm) {
     return hasTag(fm, DRAFT_TAG);
 }
 
-/** Whether a note is tagged as a published GM spoiler. */
+/** Whether a note is tagged as a published GM spoiler, in either spelling of the tag. */
 export function isGmNote(fm) {
-    return hasTag(fm, GM_TAG);
+    return hasTag(fm, GM_TAG) || hasTag(fm, SPOILER_TAG);
 }
 
 /** The case-sensitive archetypes and their author-facing meanings. */
