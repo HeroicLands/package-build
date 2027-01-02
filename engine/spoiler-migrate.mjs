@@ -50,6 +50,7 @@ import { BLOCK_CONTAINERS, scanBlocks } from "./content-blocks.mjs";
 import { scanSpans } from "./content-spans.mjs";
 import { splitFrontmatter } from "./diagnostics.mjs";
 import { parseExtensionAttributes } from "./extension-attributes.mjs";
+import { formatNoteFrontmatter } from "./note-format.mjs";
 import {
     HEADING_LINE,
     scanHeadingAttributes,
@@ -884,6 +885,13 @@ export function migrateSpoilerFiles(paths, { check = false } = {}) {
         }
         for (const edit of result.edits) counts[edit.kind]++;
         changed.push(file);
+        if (formatNoteFrontmatter(result.text) !== result.text)
+            findings.push({
+                file,
+                severity: "warning",
+                rule: "migrate.spoiler-format",
+                message: "rewritten frontmatter is not formatted; run package-build format --write",
+            });
         if (!check) fs.writeFileSync(file, result.text);
     }
     return { files: new Set(files).size, changed, counts, findings };

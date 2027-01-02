@@ -25,6 +25,7 @@ import {
     proveSpoilerMigration,
 } from "../engine/spoiler-migrate.mjs";
 import { SUBPROCESS_TEST_TIMEOUT } from "./subprocess-timeout.js";
+import { formatNoteFrontmatter } from "../engine/note-format.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -32,6 +33,11 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const UNPLACED = "migrate.spoiler-unplaced";
 
 const note = (front: string, body: string) => `---\n${front}\n---\n${body}`;
+const nearWidthNote = () => {
+    const flow = (ref: string) => `data: {government: {ref: ${ref}, secret: true}}`;
+    const line = flow("x".repeat(99 - flow("").length));
+    return { line, source: note(`shortcode: example\ntype: place\n${line}`, "\nBody.\n") };
+};
 
 /** The source after the rewrite, with the edits and problems it reported. */
 function migrate(source: string) {
@@ -366,6 +372,26 @@ describe("migrateSpoilerFiles", () => {
     let root: string;
     afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
+    it("reports a flow map that crosses the formatting width in check and write modes", () => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), "spoiler-migrate-"));
+        const file = path.join(root, "near-width.md");
+        const { line, source } = nearWidthNote();
+        expect(line).toHaveLength(99);
+        expect(formatNoteFrontmatter(source)).toBe(source);
+        fs.writeFileSync(file, source);
+        const check = migrateSpoilerFiles([file], { check: true });
+        expect(check.findings).toMatchObject([
+            { file, severity: "warning", rule: "migrate.spoiler-format" },
+        ]);
+        expect(fs.readFileSync(file, "utf8")).toBe(source);
+        const written = migrateSpoilerFiles([file]);
+        expect(written.findings).toMatchObject([
+            { file, severity: "warning", rule: "migrate.spoiler-format" },
+        ]);
+        expect(fs.readFileSync(file, "utf8")).toBe(source.replace("secret: true", "spoiler: true"));
+        expect(migrateSpoilerFiles([file]).changed).toEqual([]);
+    });
+
     it("counts without writing under --check, then writes", () => {
         root = fs.mkdtempSync(path.join(os.tmpdir(), "spoiler-migrate-"));
         const file = path.join(root, "notes", "a.md");
@@ -435,6 +461,26 @@ describe("the command", () => {
             [path.join(ROOT, "bin/package-build.mjs"), "content", "migrate", "spoiler", ...args],
             { cwd: ROOT, encoding: "utf8" },
         );
+
+    it(
+        "reports a formatting warning in check and write modes without failing",
+        () => {
+            root = fs.mkdtempSync(path.join(os.tmpdir(), "spoiler-migrate-"));
+            const file = path.join(root, "a.md");
+            const { source } = nearWidthNote();
+            fs.writeFileSync(file, source);
+            for (const args of [[file, "--check"], [file]]) {
+                const result = run(...args);
+                expect(result.status).toBe(0);
+                expect(result.stderr).toContain("[migrate.spoiler-format]");
+            }
+            expect(fs.readFileSync(file, "utf8")).toBe(
+                source.replace("secret: true", "spoiler: true"),
+            );
+            expect(run(file).stderr).not.toContain("[migrate.spoiler-format]");
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
 
     it(
         "exits 0 and prints the counts when every note is proved",

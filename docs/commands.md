@@ -2393,7 +2393,9 @@ tokens and that its front matter, blocks, headings, spans, wikilinks and SQL
 read the same. A note whose proof fails stays as it was. A second run finds
 nothing to change. Each `secret` spelling the command cannot place is a
 `migrate.spoiler-unplaced` warning. Without paths, the command reads the
-content tree.
+content tree. A rewritten note whose front matter needs formatting produces a
+`migrate.spoiler-format` warning in both check and write modes; run
+`package-build format --write` to format the note.
 
 **OPTIONS**
 
@@ -2404,7 +2406,7 @@ content tree.
 **EXIT STATUS**
 
 0 when every note is read and every rewrite is proved, including notes with
-unplaced spellings. 1 when a path does not exist, a note's front matter does
+warnings. 1 when a path does not exist, a note's front matter does
 not parse, or a proof fails.
 
 **EXAMPLES**

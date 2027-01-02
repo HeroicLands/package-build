@@ -21,6 +21,10 @@ export const TOOLING_CHECK_RULES = ownedBy(
                 "The format specification and the field declarations map a shared source to the same target.",
         },
         {
+            code: "migrate.spoiler-format",
+            description: "A rewritten note's frontmatter uses the note formatter's layout.",
+        },
+        {
             code: "migrate.spoiler-unreadable",
             description: "A note the spoiler migration reads has front matter that parses.",
         },
