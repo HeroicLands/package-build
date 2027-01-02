@@ -2341,7 +2341,7 @@ are checked across the lineage before ignoring joining hyphens. A closing ending
 such as `-a` cannot match a link element such as `-a-` through this fallback;
 other eligible words, affixes and elements can match. Case and accents are preserved.
 A piece matching several word classes shows their glosses together, with each
-class inherited from its nearest declaration.
+class inherited from its nearest declaration. Roots supply their senses after those matches; complete register names supply their declared glosses after roots.
 
 A glossary entry may give its own sort key or respelling. A reference to a
 rank or office inherits its descriptions and admits a title of one word; its

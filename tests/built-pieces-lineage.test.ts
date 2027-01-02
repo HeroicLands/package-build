@@ -49,6 +49,10 @@ const TREE: Record<string, string> = {
         "words:",
         "  - {form: thalass, class: n, field: Sea, gloss: the sea}",
         "  - {form: shared, class: n, field: Sea, gloss: parent word}",
+        "roots:",
+        "  - {root: r-m-k, sense: stone root}",
+        "register:",
+        "  - {name: Ancestor, gloss: ancestor name}",
         "elements:",
         "  - {form: stone, variants: [STONE], sense: old stone}",
     ]),
@@ -67,7 +71,7 @@ const TREE: Record<string, string> = {
         "  - {form: reed, variants: [Reedlong], sense: river reed}",
         "  - {form: shared, sense: daughter element}",
         "words:",
-        "  - {form: thalassei, class: n, field: Sea, gloss: a pool, built: [thalass, -ei, -oo, -zz]}",
+        "  - {form: thalassei, class: n, field: Sea, gloss: a pool, built: [thalass, -ei, -oo, r-m-k, Ancestor, -zz]}",
         "  - {form: rootword, class: n, field: Sea, gloss: word wins}",
         "  - {form: reedstone, class: n, field: Sea, gloss: a river marker, built: [rootword, -suffix, -frontsuffix, Reedlong, stone-, STONE, shared]}",
     ]),
@@ -103,7 +107,9 @@ describe("a daughter's built pieces", () => {
         });
         const pieces = [...problems, ...findings]
             .map((finding: any) => finding.message as string)
-            .filter((message) => /matches no word, affix or element/.test(message));
+            .filter((message) =>
+                /matches no word, affix, element, root or register name/.test(message),
+            );
         expect(pieces).toHaveLength(1);
         expect(pieces[0]).toContain("`-zz`");
     });
@@ -120,6 +126,8 @@ describe("a daughter's built pieces", () => {
                 { form: "thalass", gloss: "the sea" },
                 { form: "-ei", gloss: "small" },
                 { form: "-oo", gloss: "daughter sense" },
+                { form: "r-m-k", gloss: "stone root" },
+                { form: "Ancestor", gloss: "ancestor name" },
                 { form: "-zz", gloss: null },
             ]);
             const dictionary = await runSqlQuery(
@@ -130,6 +138,8 @@ describe("a daughter's built pieces", () => {
                 { form: "thalass", gloss: "the sea" },
                 { form: "-ei", gloss: "small" },
                 { form: "-oo", gloss: "daughter sense" },
+                { form: "r-m-k", gloss: "stone root" },
+                { form: "Ancestor", gloss: "ancestor name" },
                 { form: "-zz", gloss: null },
             ]);
         } finally {
@@ -139,6 +149,45 @@ describe("a daughter's built pieces", () => {
 });
 
 describe("built elements", () => {
+    it("glosses roots from their senses after existing piece matches", () => {
+        const glossOf = pieceGlosses(
+            {
+                roots: [
+                    { root: "r-m-k", sense: "stone" },
+                    { root: "shared", sense: "root" },
+                ],
+            },
+            {
+                words: [{ form: "shared", gloss: "word" }],
+                roots: [{ root: "d-l-k", sense: "cut" }],
+            },
+        );
+        expect(glossOf("r-m-k")).toBe("stone");
+        expect(glossOf("d-l-k")).toBe("cut");
+        expect(glossOf("shared")).toBe("word");
+    });
+
+    it("glosses complete register names only after all other piece matches", () => {
+        const glossOf = pieceGlosses(
+            {
+                register: [
+                    { name: "Name", gloss: "a name" },
+                    { name: "shared", gloss: "name" },
+                    { name: "unknown" },
+                ],
+            },
+            {
+                roots: [{ root: "shared", sense: "root" }],
+                register: [{ name: "Ancestor", gloss: "older name" }],
+            },
+        );
+        expect(glossOf("Name")).toBe("a name");
+        expect(glossOf("Ancestor")).toBe("older name");
+        expect(glossOf("shared")).toBe("root");
+        expect(glossOf("Name-")).toBeNull();
+        expect(glossOf("unknown")).toBeNull();
+    });
+
     it("resolves closing endings without borrowing a link element's fallback", () => {
         const glossOf = pieceGlosses(
             { elements: [{ form: "-a-", variants: ["-e-"], position: "link", sense: "link" }] },

@@ -4568,7 +4568,7 @@ affixes supply `gloss`, including an affix matched by its `front` form. Elements
 supply `sense` and match their `form` and `variants`. Exact matches across the
 lineage precede matches without joining hyphens; case and accents are preserved.
 For a closing ending, the fallback excludes link elements and their variants,
-while words, affixes and other elements remain eligible. A missing gloss returns
+while words, affixes and other elements remain eligible. Roots supply their senses after those matches; complete register names supply their declared glosses after roots. A missing gloss returns
 `null`.
 
 `builtPieceResolver({ languages, dataOf, keyOf? })` returns a function

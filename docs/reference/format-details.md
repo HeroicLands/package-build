@@ -8079,7 +8079,7 @@ example, `built: [shared, {form: old-, language: skill-parentlng}]` takes
 piece resolves against words, then affixes, then elements of its selected
 language, followed by each ancestor
 in `data.family` order. An element matches its `form` or an entry in `variants`
-and supplies its `sense` as the gloss. A piece written with different joining
+and supplies its `sense` as the gloss. After those matches, a root supplies its `sense`; a complete register name supplies its declared `gloss` when no other piece matches. A piece written with different joining
 hyphens still matches (`am-` finds the word `am`); exact spellings throughout
 the lineage are checked first. A closing ending such as `-a` cannot match a
 link element such as `-a-` through this fallback, but can match another eligible
@@ -8149,25 +8149,25 @@ inherited.
 
 Each finding is located at the key at fault:
 
-| Finding                                                                    | Severity |
-| -------------------------------------------------------------------------- | -------- |
-| A word key or `data.family` on a skill of another subType, at the key      | error    |
-| A `data.family` naming no language note, at the value                      | error    |
-| A `data.family` chain that returns to its start, at the value              | error    |
-| An unknown, missing or wrongly shaped key in an entry                      | error    |
-| A class whose base or modifier is not in the master set                    | error    |
-| A modifier `data.classModifiers` does not declare                          | error    |
-| A declared modifier no word uses, at the modifier                          | warning  |
-| A `field` not among `data.fields`                                          | error    |
-| A `borrowed` source with no `language`                                     | error    |
-| A repeated NFC form and class without distinct valid senses, at the second | error    |
-| An invalid `sense`, at the value                                           | error    |
-| A `gloss` list with no sense                                               | error    |
-| A language Address that does not resolve                                   | error    |
-| A language Address naming something other than a language skill            | error    |
-| A pronunciation that is not a respelling                                   | error    |
-| A `frame` that no `sounds.frames` of the language or an ancestor names     | error    |
-| A `built` piece no word, affix or element in its lineage glosses           | warning  |
+| Finding                                                                               | Severity |
+| ------------------------------------------------------------------------------------- | -------- |
+| A word key or `data.family` on a skill of another subType, at the key                 | error    |
+| A `data.family` naming no language note, at the value                                 | error    |
+| A `data.family` chain that returns to its start, at the value                         | error    |
+| An unknown, missing or wrongly shaped key in an entry                                 | error    |
+| A class whose base or modifier is not in the master set                               | error    |
+| A modifier `data.classModifiers` does not declare                                     | error    |
+| A declared modifier no word uses, at the modifier                                     | warning  |
+| A `field` not among `data.fields`                                                     | error    |
+| A `borrowed` source with no `language`                                                | error    |
+| A repeated NFC form and class without distinct valid senses, at the second            | error    |
+| An invalid `sense`, at the value                                                      | error    |
+| A `gloss` list with no sense                                                          | error    |
+| A language Address that does not resolve                                              | error    |
+| A language Address naming something other than a language skill                       | error    |
+| A pronunciation that is not a respelling                                              | error    |
+| A `frame` that no `sounds.frames` of the language or an ancestor names                | error    |
+| A `built` piece no word, affix, element, root or register name in its lineage glosses | warning  |
 
 The `words` relation holds one row per word — see
 [Content tables](#content-tables) — and a table of them is an `sql` fence over

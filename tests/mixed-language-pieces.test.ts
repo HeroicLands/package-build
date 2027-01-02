@@ -446,3 +446,35 @@ describe("mixed-language built pieces", () => {
         expect(writingsOf(data, "test", undefined).word("compound")).toEqual({ missing: true });
     });
 });
+
+it("renders translation register pieces from roots and exact ancestor forms", () => {
+    const records = [
+        {
+            package: "demo",
+            type: "skill",
+            subType: "language",
+            shortcode: "childlng",
+            data: {
+                family: "demo-note-skill-parentlng",
+                roots: [{ root: "r-m-k", sense: "stone root" }],
+                elements: [{ form: "star-", sense: "local loose element" }],
+                register: [
+                    { name: "Stone Star", tongue: "translation", built: ["r-m-k-", "star"] },
+                ],
+            },
+        },
+        {
+            package: "demo",
+            type: "skill",
+            subType: "language",
+            shortcode: "parentlng",
+            data: { words: [{ form: "star", class: "n", gloss: "ancestor star" }] },
+        },
+    ];
+    const row = registerRows(records).find((entry: any) => entry.name === "Stone Star");
+    expect(row.built_text).toBe("r-m-k- + star");
+    expect(row.built_parts).toEqual([
+        { form: "r-m-k-", language: "demo-note-skill-childlng", gloss: "stone root" },
+        { form: "star", language: "demo-note-skill-childlng", gloss: "ancestor star" },
+    ]);
+});

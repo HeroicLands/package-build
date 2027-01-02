@@ -493,10 +493,10 @@ describe("a language note's words, checked", () => {
         one(OSKET.replace("pronunciation: GHAUK", "pronunciation: ghauk!"), /respelling/, "ghauk!");
     });
 
-    it("warns of a built piece no word, affix or element glosses", () => {
+    it("warns of a built piece no word, affix, element, root or register name glosses", () => {
         one(
             OSKET.replace("built: [ghauk, -wugh]", "built: [ghauk, -zz]"),
-            /`-zz`.*no word, affix or element/,
+            /`-zz`.*no word, affix, element, root or register name/,
             "-zz",
             "warning",
         );
