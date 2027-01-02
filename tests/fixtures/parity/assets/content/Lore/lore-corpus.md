@@ -83,7 +83,7 @@ Janapada
 
 # Verse {#verse}
 
-::: {.verse form=ballad lang=en title="A ballad"}
+::: {.verse form=ballad lang=en}
 The lantern burns beside the gate,/
 .The harbor sleeps below.
 
@@ -91,6 +91,10 @@ The lantern burns beside the gate,/
 
 The keeper guards the road till dawn,/
 .And keeps a light aglow.
+:::
+
+::: {.verse title="A verse"}
+The lantern shines.
 :::
 
 ::: {.verse scan=trimeter lang=tar}
@@ -157,7 +161,7 @@ An image directive sits on its own line:
 
 # Signs {#signs}
 
-The name [Ra]{.glyph slug=ra display=inline} and [Ra]{.glyph slug=ra size=inline} is written with one sign, [the sun god]{.glyph slug=ra frame=tablet display=inline} sits in a frame, and [the sun]{.glyph slug=ra display=block} stands alone.
+The name [Ra]{.glyph slug=ra display=inline} is written with one sign. The alternate spelling [Ra]{.glyph slug=ra size=inline} uses the same sign. The title [the sun god]{.glyph slug=ra frame=tablet display=inline} sits in a frame, and [the sun]{.glyph slug=ra display=block} stands alone.
 
 A seal stands in the middle of a sentence, [Ta Kheperu]{.cartouche slug=takheperu caption="The Land of Kheper"}, and the line goes on.
 
@@ -233,7 +237,7 @@ The annotated inscription is [thirun[^script-word] sorima]{lang=vyl enc=vylsemar
 
 The annotated reply is [thirun[^quoted-word] sorima/..mamu anthrasos.]{.verse lang=vyl enc=vylsemaronenc}.
 
-```scroll {rows=3 cols=3 lang=tsu font=teng-chou enc=tsutengenc title="A scroll"}
+```scroll {rows=3 cols=3 lang=tsu font=teng-chou enc=tsutengenc}
 chen teng
 chou _hing_
 
@@ -250,6 +254,10 @@ sorima thirun.
 
 ```scroll {rows=3 cols=3 lang=tsu enc=tsutengenc}
 tan tsou
+```
+
+```scroll {rows=1 cols=1 title="A scroll"}
+A short inscription.
 ```
 
 # Icons and raw markup {#icons}
