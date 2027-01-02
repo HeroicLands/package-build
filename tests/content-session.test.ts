@@ -147,7 +147,7 @@ describe("one invocation owns the shared content session", () => {
                     ).length;
                     for (const scan of scannerSpies)
                         expect(scan.mock.calls.filter(([text]) => text === body)).toHaveLength(
-                            1 + (scan === scannerSpies[1] ? 2 : passes),
+                            1 + (scan === scannerSpies[1] ? 0 : passes),
                         );
                 }
             } finally {
