@@ -24,7 +24,7 @@ it("converts explicitly cued prose and reaches a fixed point", () => {
 
 it("lists uncued quotations and leaves letters, alerts, code and spoiler blocks alone", () => {
     const input = note(
-        "Read aloud:\n\n> Dear friend,\n> Come home.\n\n> Uncertain quotation.\n\n> [!NOTE]\n> A note.\n\n```md\n> Example.\n```\n\n:::secret\n> Hidden.\n:::\n",
+        "Read aloud:\n\n> Dear friend,\n> Come home.\n\n> Uncertain quotation.\n\n> [!NOTE]\n> A note.\n\n```md\n> Example.\n```\n\n:::secret\n> Hidden.\n\n:::\n",
     );
     const result = migratePlayerBlocksSource(input);
     expect(result.text).toContain("> Uncertain quotation.");
