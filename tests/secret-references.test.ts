@@ -119,7 +119,7 @@ describe.each(subjects)("$type.$key secret reference", (subject) => {
         expect(() => decodeNoteAddresses(source(subject, value).fm, context)).toThrow();
     });
     it.each([
-        ["secret", { ref: subject.ref, secret: false }],
+        ["spoiler", { ref: subject.ref, spoiler: false }],
         ["extra", { ref: subject.ref, secret: true, extra: 1 }],
     ])("locates an invalid %s key", (key, value) => {
         const note = source(subject, value);

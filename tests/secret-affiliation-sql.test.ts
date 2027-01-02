@@ -74,7 +74,7 @@ beforeAll(async () => {
                 name: { full: "Mara" },
                 data: {
                     archetypes: ["Ruler"],
-                    affiliations: { crown: { rank: 1, office: "Spymaster", secret: true } },
+                    affiliations: { crown: { rank: 1, office: "Spymaster", spoiler: true } },
                 },
             },
             "Authored prose.",
@@ -115,7 +115,7 @@ describe("a secret affiliation in the SQL relations and datafiles", () => {
 
     it("is absent from the public notes relation's affiliations, and kept by the complete one", () => {
         expect(expanded("Report", publicTables)).not.toContain('Spymaster"');
-        expect(expanded("Report", allTables)).toContain("secret");
+        expect(expanded("Report", allTables)).toContain("spoiler");
     });
 
     it("is not cited by the terms datafile beside the published index", async () => {

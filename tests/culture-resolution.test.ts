@@ -503,7 +503,7 @@ describe("a place three levels below a cultured root", () => {
         affiliation(
             "crown",
             "polity",
-            "{seat: {ref: place-hiddenseat, secret: true}, territorial_population: {actual: 1000}, glossary: [{name: Crown, definition: The ruling council.}]}",
+            "{seat: {ref: place-hiddenseat, spoiler: true}, territorial_population: {actual: 1000}, glossary: [{name: Crown, definition: The ruling council.}]}",
         );
         note(
             "Affiliations/gmcrown.md",
@@ -511,7 +511,7 @@ describe("a place three levels below a cultured root", () => {
             "subType: polity",
             "shortcode: gmcrown",
             "tags: [gm]",
-            "data: {seat: {ref: place-hiddenseat, secret: true}, territorial_population: {actual: 1000}}",
+            "data: {seat: {ref: place-hiddenseat, spoiler: true}, territorial_population: {actual: 1000}}",
         );
         const publication = await prepareContentIndex({ config: config() });
         const emitted = emitContentIndex({ publication });
@@ -642,9 +642,9 @@ describe("a polity's seat and governed places", () => {
         place("city", "{culture: lore-vedyari}");
         place(
             "vale",
-            "{culture: lore-vedyari, government: {ref: affiliation-duchy, secret: true}}",
+            "{culture: lore-vedyari, government: {ref: affiliation-duchy, spoiler: true}}",
         );
-        affiliation("duchy", "polity", "{seat: {ref: city, secret: true}}");
+        affiliation("duchy", "polity", "{seat: {ref: city, spoiler: true}}");
         const problems: object[] = [];
         const records = collect(problems);
         expect(problems).toEqual([]);
@@ -654,7 +654,7 @@ describe("a polity's seat and governed places", () => {
         )!;
         expect(encodeAddresses(polity.data.seat)).toEqual({
             ref: `${PKG}-note-place-city`,
-            secret: true,
+            spoiler: true,
         });
     });
     it("that disagree give one error at the seat key", () => {
@@ -804,9 +804,9 @@ describe("the frontmatter", () => {
         place("hiddenseat", "{culture: lore-vedyari}");
         place(
             "hiddenholding",
-            "{culture: lore-osket, government: {ref: affiliation-crown, secret: true}}",
+            "{culture: lore-osket, government: {ref: affiliation-crown, spoiler: true}}",
         );
-        affiliation("seatpolity", "polity", "{seat: {ref: place-hiddenseat, secret: true}}");
+        affiliation("seatpolity", "polity", "{seat: {ref: place-hiddenseat, spoiler: true}}");
         affiliation(
             "crown",
             "polity",
