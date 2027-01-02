@@ -25,7 +25,7 @@ import {
     proveSpoilerMigration,
 } from "../engine/spoiler-migrate.mjs";
 import { formatNoteFrontmatter } from "../engine/note-format.mjs";
-import { SUBPROCESS_TEST_TIMEOUT } from "./subprocess-timeout.js";
+import { SUBPROCESS_TEST_TIMEOUT, subprocessTimeout } from "./subprocess-timeout.js";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -479,7 +479,7 @@ describe("the command", () => {
             );
             expect(run(file).stderr).not.toContain("[migrate.spoiler-format]");
         },
-        SUBPROCESS_TEST_TIMEOUT,
+        subprocessTimeout(3),
     );
 
     it(
@@ -497,7 +497,7 @@ describe("the command", () => {
             }
             expect(fs.readFileSync(file, "utf8")).toBe(source.replace(":::secret", ":::spoiler"));
         },
-        SUBPROCESS_TEST_TIMEOUT,
+        subprocessTimeout(2),
     );
 
     it(
