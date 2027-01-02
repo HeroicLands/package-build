@@ -346,11 +346,6 @@ const BAD: Array<[string, string, string[]]> = [
         [":::verse {lang=vyl}", "Zaron,", "  daimela *helthos*.", ":::"].join("\n"),
         ["3:11: text marked `lang=vyl enc=default` is plain text and holds no emphasis"],
     ],
-    [
-        "a reserved key on a secret block",
-        [":::secret {font=mono}", "Ka tor.", ":::"].join("\n"),
-        ["1:12: `font=` is read on a span, a div or a verse div, not on a spoiler block"],
-    ],
 ];
 
 function findings(source: string, context: object = ctx) {
@@ -361,6 +356,9 @@ function findings(source: string, context: object = ctx) {
 }
 
 describe("marking text with lang=, font= and enc=", () => {
+    it("accepts font formatting on a spoiler block", () => {
+        expect(scanRuns(":::secret {font=mono}\nKa tor.\n:::", ctx).errors).toEqual([]);
+    });
     it("accepts a defined footnote in an ordinary language span", () => {
         expect(scanRuns("[a [^one] c]{lang=vyl}\n\n[^one]: A note.", ctx).errors).toEqual([]);
     });

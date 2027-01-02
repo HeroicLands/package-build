@@ -137,7 +137,7 @@ describe("cartouche spans", () => {
     it("is not a block: the fence is an unknown block and draws nothing", () => {
         const fence = ':::cartouche {slug="ra"}\n:::';
         expect(scanBlocks(fence).errors[0].message).toBe(
-            "there is no cartouche block; the blocks are secret, div",
+            "there is no cartouche block; the blocks are spoiler, div",
         );
         expect(scanBlocks(fence).blocks).toEqual([]);
         const html = createRenderer("foundry", { images: { resolveSrc } }).render(fence);

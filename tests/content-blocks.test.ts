@@ -14,9 +14,11 @@ describe("secret blocks and general divs", () => {
             const source = `${prefix}\nHidden clue.\n:::`;
             const block = scanBlocks(source);
             expect(block.errors).toEqual([]);
-            expect(block.blocks[0].name).toBe("secret");
-            expect(renderBlocks(source, "web").markdown).toContain('<details class="secret"');
-            expect(renderBlocks(source, "foundry").markdown).toContain('<section class="secret"');
+            expect(block.blocks[0].name).toBe("spoiler");
+            expect(renderBlocks(source, "web").markdown).toContain('<details class="spoiler"');
+            expect(renderBlocks(source, "foundry").markdown).toContain(
+                '<section class="spoiler secret"',
+            );
             expect(markdownToTypst(source)).toContain('fill: rgb("#f2eefb")');
         }
     });
@@ -55,7 +57,9 @@ describe("secret blocks and general divs", () => {
         expect(result.markdown).toContain('<div class="wide" id="group" lang="en">');
         expect(result.markdown).toContain('<header class="block-title">A title</header>');
         expect(result.markdown).not.toContain("style=");
-        expect(markdownToTypst('::: {title="A title"}\nBody\n:::')).toContain("#strong[A title]");
+        expect(markdownToTypst('::: {title="A title"}\nBody\n:::')).toContain(
+            '#text(weight: "bold")[A title]',
+        );
     });
     it("refuses event handlers and keys reserved for identifier and classes", () => {
         for (const prefix of [":::secret", ":::"]) {
@@ -124,7 +128,7 @@ describe("player blocks", () => {
         const source = '::: {.handout #letter title="Letter" lang=en}\nWords.\n:::';
         expect(scanBlocks(source).blocks[0].role).toBe("handout");
         expect(renderBlocks(source, "foundry").markdown).toContain(
-            '<aside class="handout" id="letter" title="Letter" lang="en">',
+            '<aside class="handout" id="letter" lang="en">\n<strong>Letter</strong>',
         );
     });
     it("warns about both roles and checks handout attributes", () => {

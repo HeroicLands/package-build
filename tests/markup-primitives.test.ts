@@ -10,11 +10,12 @@ import { scanBlocks, renderBlocks } from "../engine/content-blocks.mjs";
 import { scanVerse, renderVerse } from "../engine/content-verse.mjs";
 import { spanMarkdownPlugin, scanSpans, renderSpans } from "../engine/content-spans.mjs";
 describe("markup primitives", () => {
-    it("wraps attributed nested divs without a heading", () => {
+    it("wraps attributed nested divs with a visible title", () => {
         const source = '::: {#outer .wide title="Example"}\nText.\n::: {.inner}\nMore.\n:::\n:::';
         expect(scanBlocks(source).errors).toEqual([]);
         const result = renderBlocks(source, "web").markdown;
-        expect(result).toContain('class="wide" id="outer" title="Example"');
+        expect(result).toContain('class="wide" id="outer"');
+        expect(result).toContain('<header class="block-title">Example</header>');
         expect(result).toContain('<div class="inner">');
         expect(result).not.toContain("<summary");
     });
