@@ -25,6 +25,10 @@ export const TOOLING_CHECK_RULES = ownedBy(
             description: "A construct supplies only one spelling of each contextual attribute.",
         },
         {
+            code: "migrate.spoiler-format",
+            description: "A rewritten note uses the note formatter's layout.",
+        },
+        {
             code: "migrate.spoiler-unreadable",
             description: "A note the spoiler migration reads has front matter that parses.",
         },
