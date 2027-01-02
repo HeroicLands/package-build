@@ -54,6 +54,8 @@ An id is unique among every id the note's front matter and body declare. The rep
 
 An objective needs a `name` or a `ref`. Whether an objective is achieved is the GM's call, and the virtual tabletop records it. No rule asks that an objective be achieved. On the page, a scene's objectives belong in an **Objectives.** line on its card. The objectives whose `visibility` holds `player` make up the list players see.
 
+**Adventure kind and rewards.** A campaign adventure belongs to a campaign and may reward clues, standing, debts or access that move the campaign along. A one-shot stands independently, has few prerequisites and can be played at any time or in any order. Its payoff is visible and durable: money, items, magic or power the party can take away. A campaign adventure lists its campaign in `data.parents`, and the campaign lists its adventures in its body. A one-shot leaves `data.parents` empty and may name related campaigns in its prose.
+
 **What players see.** Players see objectives according to their visibility, and the notes that rewards point at. Everything else in the adventure is GM-facing, and the GM decides what to reveal. A reward that players should read names a handout or item note in its `ref`, or the GM tells them.
 
 **Visibility.** The visibility tiers are spoiler tiers: they mark what a reader who wants to be surprised should skip, and restrict no one, since anyone may read an adventure file and anyone may be the GM. Everything in an adventure file is a spoiler for players, with one exception. Text in a plain blockquote (a line starting with `>`) is player-facing. The GM may read or paraphrase it when the moment arrives. An alert, a blockquote that opens with a marker such as `> [!TIP]`, is a note to the GM and is not player-facing. The `gm` tag on the note is what marks it as a spoiler note on the site and in the book, so the note needs no secret sections.
@@ -187,6 +189,7 @@ Every section is optional. A section the adventure has works best in this order,
 
 One page that lets a GM start. It must be enough to begin play if nothing else has been read.
 
+- **Kind.** Name the adventure as a campaign adventure or a one-shot. Name its campaign or any related campaigns here.
 - **Goal.** The question named by the adventure scene's first objective, repeated for the reader. It names what is at stake. It does not say how to win.
 - **Where and when.** Place and season, in a phrase. The build writes this line from the adventure scene's `environment` and its `start` location. Write it yourself only when the front matter holds neither.
 - **The truth.** 100 words at most.
@@ -608,7 +611,7 @@ An author of fiction controls the world, the opposition, the flow of information
 
 | Size     | Sessions | How common                                    |
 | -------- | -------- | --------------------------------------------- |
-| One-shot | 1        | Many. Most adventures run one or two sessions |
+| Short    | 1        | Many. Most adventures run one or two sessions |
 | Standard | 2        | Many. Most adventures run one or two sessions |
 | Large    | 3        | Some                                          |
 | Major    | 4        | Very rare. Four is the limit                  |
@@ -708,7 +711,7 @@ Calendar time is sessions multiplied by two weeks, before cancellations. Cancell
 
 **Mix.** Mostly adventures of one or two sessions, some of three, and very few four-session adventures. Shorter interesting adventures beat longer ones.
 
-**Count.** Six to twelve adventures give players a real sense of accomplishment. Under a twenty-session cap, six to twelve adventures fit only if they average about one and a half to two sessions each. Reaching twelve requires most of them to be one-shots. Check the arithmetic before promising twelve.
+**Count.** Six to twelve adventures give players a real sense of accomplishment. Under a twenty-session cap, six to twelve adventures fit only if they average about one and a half to two sessions each. Reaching twelve requires most of them to take one session. Check the arithmetic before promising twelve.
 
 **Each adventure stands alone.** A player who missed the last one must be able to join this one. Carry consequences forward through **Loose threads.** and **World changes.**, never through knowledge only the previous session's players have.
 
@@ -782,30 +785,31 @@ For each adventure, the report also prints its session budget and how many entri
 
 These need a reader's judgement. A reviewer checks them against the body and reports each finding by rule number, with the ID of the scene, clue or card concerned. Like the automatic rules, they are advice. Each applies to a section the adventure has, and none asks that a section be written.
 
-| Rule | What it checks                                                                                                                                    |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R01  | **At a glance** is complete, and is enough to start play on its own                                                                               |
-| R02  | **Essentials.** lists exactly three                                                                                                               |
-| R03  | **Likely course.** is five sentences at most and depends on no hero choice                                                                        |
-| R04  | The antagonist has Who, Wants, Has, Will not and When interfered with. The clock says what advances it and what happens if it runs out            |
-| R05  | Every clue is an observation, not a conclusion                                                                                                    |
-| R06  | Every twist has a **Changes.** line, and no scene, clue or outcome depends on a twist being found                                                 |
-| R07  | Every scene card has the fields its role suggests, and none its role does not use (see [Fields by scene role](#fields-by-scene-role))             |
-| R08  | Every middle scene has at least two ways through, leaning on different capabilities, each with a price                                            |
-| R09  | Going well and going badly differ, and both continue play                                                                                         |
-| R10  | Every obstacle can be beaten and can be failed                                                                                                    |
-| R11  | The climax has Usable, Opposition, Advantages earned, Costs carried, If the heroes lose and If it comes early                                     |
-| R12  | Every puzzle has Guards, Solution, three clues elsewhere, three hints, Bypass and price, and A wrong answer                                       |
-| R13  | Contingencies has rows for Stalled, Too easy and Too hard, and each passes the outside-rescue test                                                |
-| R14  | The obstacle table has a row for every middle scene, puzzle and the climax, and every capability in `party.assumes` has a short and a strong line |
-| R15  | No gate on the main path needs gear or a specialist the adventure has not supplied                                                                |
-| R16  | Outcomes has Success, Mixed, Failure and Walked away                                                                                              |
-| R17  | Every cast card has Looks, Manner, Wants and Knows, and its subject appears in a scene. There are at most seven for each session                  |
-| R18  | Nothing tells the heroes what to choose, feel or say                                                                                              |
-| R19  | Rules numbers (difficulty levels, modifiers and stat values) appear only in the rules appendix. Counts of people, days and distances are fiction  |
-| R20  | Only player-facing text is in plain blockquotes, alerts speak only to the GM, and no plain blockquote gives away a secret                         |
-| R21  | An adventure longer than one session names a break point for every session but the last, and every session settles something                      |
-| R22  | The body agrees with the front matter                                                                                                             |
+| Rule | What it checks                                                                                                                                                                                                                               |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R01  | **At a glance** is complete, and is enough to start play on its own                                                                                                                                                                          |
+| R02  | **Essentials.** lists exactly three                                                                                                                                                                                                          |
+| R03  | **Likely course.** is five sentences at most and depends on no hero choice                                                                                                                                                                   |
+| R04  | The antagonist has Who, Wants, Has, Will not and When interfered with. The clock says what advances it and what happens if it runs out                                                                                                       |
+| R05  | Every clue is an observation, not a conclusion                                                                                                                                                                                               |
+| R06  | Every twist has a **Changes.** line, and no scene, clue or outcome depends on a twist being found                                                                                                                                            |
+| R07  | Every scene card has the fields its role suggests, and none its role does not use (see [Fields by scene role](#fields-by-scene-role))                                                                                                        |
+| R08  | Every middle scene has at least two ways through, leaning on different capabilities, each with a price                                                                                                                                       |
+| R09  | Going well and going badly differ, and both continue play                                                                                                                                                                                    |
+| R10  | Every obstacle can be beaten and can be failed                                                                                                                                                                                               |
+| R11  | The climax has Usable, Opposition, Advantages earned, Costs carried, If the heroes lose and If it comes early                                                                                                                                |
+| R12  | Every puzzle has Guards, Solution, three clues elsewhere, three hints, Bypass and price, and A wrong answer                                                                                                                                  |
+| R13  | Contingencies has rows for Stalled, Too easy and Too hard, and each passes the outside-rescue test                                                                                                                                           |
+| R14  | The obstacle table has a row for every middle scene, puzzle and the climax, and every capability in `party.assumes` has a short and a strong line                                                                                            |
+| R15  | No gate on the main path needs gear or a specialist the adventure has not supplied                                                                                                                                                           |
+| R16  | Outcomes has Success, Mixed, Failure and Walked away                                                                                                                                                                                         |
+| R17  | Every cast card has Looks, Manner, Wants and Knows, and its subject appears in a scene. There are at most seven for each session                                                                                                             |
+| R18  | Nothing tells the heroes what to choose, feel or say                                                                                                                                                                                         |
+| R19  | Rules numbers (difficulty levels, modifiers and stat values) appear only in the rules appendix. Counts of people, days and distances are fiction                                                                                             |
+| R20  | Only player-facing text is in plain blockquotes, alerts speak only to the GM, and no plain blockquote gives away a secret                                                                                                                    |
+| R21  | An adventure longer than one session names a break point for every session but the last, and every session settles something                                                                                                                 |
+| R22  | The body agrees with the front matter                                                                                                                                                                                                        |
+| R23  | The note names a campaign adventure or one-shot. A one-shot can be played in any order, has few prerequisites and a visible, durable reward, and names related campaigns outside `data.parents`. A campaign lists its adventures in its body |
 
 ## Glossary
 
