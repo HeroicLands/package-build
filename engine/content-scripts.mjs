@@ -1019,7 +1019,7 @@ function analyseRuns(source, ctx, syntax) {
     collect(0, text);
 
     for (const [kind, nodes] of [
-        ["alert", scanAlerts(text).blocks],
+        ["alert", (syntax ? syntax(text).alerts : scanAlerts(text)).blocks],
         ["caption", scanFigures(text).figures],
     ]) {
         for (const node of nodes) {

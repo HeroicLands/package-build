@@ -99,6 +99,6 @@ export function markupFindings(source, file, syntax, runs, { includeAnchors = fa
     return [
         ...errors,
         ...warnings,
-        ...attributeFindings(body, spans).map((finding) => ({ file, ...finding })),
+        ...attributeFindings(body, spans, scanned?.alerts).map((finding) => ({ file, ...finding })),
     ];
 }

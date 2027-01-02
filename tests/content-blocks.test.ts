@@ -144,7 +144,7 @@ describe("player blocks", () => {
         );
     });
     it("finds alerts without treating code or quoted examples as alerts", () => {
-        const wrap = (body) => `::: {.readaloud}\n${body}\n:::`;
+        const wrap = (body) => `::: {.readaloud}\n${body}\n\n:::`;
         expect(
             scanBlocks(wrap("> [!NOTE]\n> Secret instruction.")).errors.map((one) => one.rule),
         ).toContain("content.player-holds-alert");
@@ -158,7 +158,7 @@ describe("player blocks", () => {
         ).not.toContain("content.player-holds-alert");
     });
     it("keeps a lazy quote fence literal outside a container", () => {
-        const source = "> Quoted example.\n:::\n\n::: {.readaloud}\n> Spoken.\n:::";
+        const source = "> Quoted example.\n:::\n\n::: {.readaloud}\n> Spoken.\n\n:::";
         const result = scanBlocks(source);
         expect(result.errors).toEqual([]);
         expect(result.blocks).toHaveLength(1);

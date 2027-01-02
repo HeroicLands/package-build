@@ -1074,7 +1074,7 @@ describe("maps", () => {
 it("reports legacy player blockquotes as information without reporting alerts or examples", () => {
     const input = note();
     input.body =
-        "> Spoken text.\n\n> [!NOTE]\n> A GM alert.\n\n```md\n> Example.\n```\n\n::: {.readaloud}\n> A quotation.\n:::";
+        "> Spoken text.\n\n> [!NOTE]\n> A GM alert.\n\n```md\n> Example.\n```\n\n::: {.readaloud}\n> A quotation.\n\n:::";
     const matches = lintAdventure(input).findings.filter(
         (finding) => finding.rule === "adventure.v26",
     );

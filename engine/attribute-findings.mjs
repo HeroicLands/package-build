@@ -16,7 +16,7 @@ import { matchAllOutsideCode } from "./code-fences.mjs";
 import { parseWikilink, WIKILINK } from "./wikilink-syntax.mjs";
 
 /** Locate unknown attributes in authored constructs without changing their rendering. */
-export function attributeFindings(source, spans) {
+export function attributeFindings(source, spans, alerts) {
     const lines = source.split("\n");
     const findings = [];
     const lineStarts = [0];
@@ -110,7 +110,7 @@ export function attributeFindings(source, spans) {
             column(figure.line, key),
         );
     }
-    for (const alert of scanAlerts(source).blocks)
+    for (const alert of (alerts ?? scanAlerts(source)).blocks)
         add(alert.attributes, "fence", alert.classes, alert.start + 1, (key) =>
             column(alert.start + 1, key),
         );

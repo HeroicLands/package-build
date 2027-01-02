@@ -78,7 +78,7 @@ export function migratePlayerBlocksSource(raw, { includeUncued = false } = {}) {
                 .reverse()
                 .find((line) => line.trim()) ?? "";
         const uncertain =
-            /^(?:dear|to\s+\w|greetings|my\s+\w)[,:]/i.test(plain[0].trim()) ||
+            /^(?:dear\s+[^,:]+|to\s+\w+|greetings|my\s+\w+)[,:]/i.test(plain[0].trim()) ||
             plain.some((line) => /^\s*(?:—|--|–)\s*\S/.test(line));
         const explicit = /read\s+(?:or\s+paraphrase|aloud)\s*:?\s*$/i.test(
             previous.replace(/\*\*/g, "").trim(),
