@@ -682,7 +682,7 @@ describe("what the book cannot set", () => {
         expect(render(":::secret\nhidden").findings[0]).toMatchObject({
             line: 1,
             severity: "error",
-            message: "secret block needs a closing ::: line",
+            message: "spoiler block needs a closing ::: line",
         });
         expect(render("Prose.\n\n:@ Only {#a}\n\n").findings[0]).toMatchObject({
             line: 3,
