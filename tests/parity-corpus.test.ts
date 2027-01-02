@@ -302,7 +302,7 @@ describe("the corpus exercises every vocabulary the renderers read", () => {
         for (const frame of GLYPH_FRAMES)
             expect(values("frame").has(frame), `no glyph states frame=${frame}`).toBe(true);
         for (const size of GLYPH_SIZES)
-            expect(values("size").has(size), `no glyph states size=${size}`).toBe(true);
+            expect(values("display").has(size), `no glyph states display=${size}`).toBe(true);
         const cartouches = scanSpans(body())
             .spans.filter((span: any) =>
                 span.attrs.some(

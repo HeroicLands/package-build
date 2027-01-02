@@ -863,7 +863,7 @@ export const CONSTRUCTS: Record<string, Construct> = {
     ),
     "figure-example": figure(
         "example",
-        ":@ A worked example. {#fig-example type=example}",
+        ":@ A worked example. {#fig-example kind=example}",
         "Example 1: A worked example.",
     ),
     "figure-table": figure(
@@ -941,7 +941,7 @@ export const CONSTRUCTS: Record<string, Construct> = {
     ),
     "figure-prose": figure(
         "prose",
-        ":@ A caption on a quoted passage. {#fig-prose type=prose}",
+        ":@ A caption on a quoted passage. {#fig-prose kind=prose}",
         "Prose 1: A caption on a quoted passage.",
     ),
 
@@ -1751,7 +1751,7 @@ export const CONSTRUCTS: Record<string, Construct> = {
     "glyph-inline": {
         summary:
             "A glyph span draws a sign as a picture in the line of text, its label as alt text.",
-        probe: "[Ra]{.glyph slug=ra size=inline}",
+        probe: "[Ra]{.glyph slug=ra display=inline}",
         foundry: {
             sees: [
                 /<span class="glyph glyph-inline"><img src="modules\/parity\/icons\/ra\.svg" alt="Ra" loading="lazy"/,
@@ -1764,7 +1764,7 @@ export const CONSTRUCTS: Record<string, Construct> = {
         },
         preview: {
             sees: [
-                /hl-preview-label">Ra<\/span><span class="hl-preview-bracket">\]<\/span><span class="hl-preview-attribute">\{\.glyph slug=ra size=inline\}/,
+                /hl-preview-label">Ra<\/span><span class="hl-preview-bracket">\]<\/span><span class="hl-preview-attribute">\{\.glyph slug=ra display=inline\}/,
             ],
             differs: SOURCE_ONLY,
             bufferOnly: true,
@@ -1808,12 +1808,12 @@ export const CONSTRUCTS: Record<string, Construct> = {
     },
 
     "glyph-block": {
-        summary: "A glyph with size=block stands on a line of its own.",
-        probe: "[the sun]{.glyph slug=ra size=block}",
+        summary: "A glyph with display=block stands on a line of its own.",
+        probe: "[the sun]{.glyph slug=ra display=block}",
         foundry: { sees: [/<span class="glyph glyph-block"><img [^>]*alt="the sun"/] },
         web: { sees: [/<span class="glyph glyph-block"><img [^>]*alt="the sun"/] },
         preview: {
-            sees: [/\{\.glyph slug=ra size=block\}/],
+            sees: [/\{\.glyph slug=ra display=block\}/],
             differs: SOURCE_ONLY,
             bufferOnly: true,
         },

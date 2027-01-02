@@ -98,7 +98,7 @@ function leadsToFlag(at) {
     );
 }
 
-/** The flag maps {@link normalizeFlag} built from a legacy `secret` key. */
+/** The flag maps {@link normalizeFlag} built from a `secret` key. */
 const SPELLED_SECRET = new WeakSet();
 
 /**
@@ -174,14 +174,14 @@ function flagMaps(data) {
 }
 
 /**
- * Parsed frontmatter with every legacy `secret` spelling read as `spoiler`.
+ * Parsed frontmatter with each `secret` spelling read as `spoiler`.
  *
  * A scalar `secret` key in a map of {@link SPOILER_FLAG_PATHS} is read as
  * `spoiler`, so `{ref: …, secret: true}` is `{ref: …, spoiler: true}`. Every
  * other map keeps its keys as written.
  *
  * @param {unknown} data - Frontmatter as YAML parses it.
- * @returns {unknown} The same value when it has no legacy spelling;
+ * @returns {unknown} The same value when it has no alternate spelling;
  *   otherwise a copy, with only the containers on a changed path copied.
  */
 export function normalizeSpoilerFrontmatter(data) {

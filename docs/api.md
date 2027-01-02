@@ -5037,7 +5037,7 @@ cache locations, disk requirements, multipart pins, reuse and pruning.
 
 ### `engine/spoiler-references` — spoiler reference identities
 
-Import `isSpoilerReference` and `referenceValue` from `@heroiclands/package-build/engine/spoiler-references`. The predicate recognizes the decoded `{ref, spoiler: true}` shape and the legacy `{ref, secret: true}` shape; field validation checks Address syntax, target type and resolution. `referenceValue(value)` reads the actual Address without changing the source and leaves ordinary Address, null and undefined inputs intact. The `engine/secret-references` path and the `hasPrivateMarker` name remains an alias.
+Import `isSpoilerReference` and `referenceValue` from `@heroiclands/package-build/engine/spoiler-references`. The predicate recognizes the decoded `{ref, spoiler: true}` shape and the `{ref, secret: true}` shape; field validation checks Address syntax, target type and resolution. `referenceValue(value)` reads the actual Address without changing the source and leaves ordinary Address, null and undefined inputs intact. The `engine/secret-references` path and the `hasPrivateMarker` name are aliases.
 
 Keep wrappers in captured records and all-audience frontmatter. Apply `projectPopulationFrontmatter` for public output; it removes spoiler government and seat properties. Use `referenceValue` only where an actual identity is required. `publishedIndexRecords` excludes foreign picture rows. `serializeContentIndex` serializes the supplied selection and projects its public fields; callers publishing an index select records with `publishedIndexRecords` first. GM-audience SQL and native seat reduction unwrap at their own output boundaries.
 
