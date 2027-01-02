@@ -107,7 +107,6 @@ export function scanBlocks(source) {
     // A bare fence can belong to a quote through lazy continuation.
     // Parser ranges decide whether it can delimit a container.
     const literalLines = new Set();
-    const quotedLines = new Map();
     for (const token of blockTokens(source)) {
         if (
             !token.map ||
@@ -116,20 +115,11 @@ export function scanBlocks(source) {
             )
         )
             continue;
-        for (let line = token.map[0]; line < token.map[1]; line++) {
-            if (token.type === "blockquote_open") quotedLines.set(line, token.map[0]);
-            else literalLines.add(line);
-        }
+        for (let line = token.map[0]; line < token.map[1]; line++) literalLines.add(line);
     }
     for (let i = 0; i < lines.length; i++) {
         if (literalLines.has(i)) continue;
         const line = lines[i];
-        const quoteStart = quotedLines.get(i);
-        if (
-            quoteStart !== undefined &&
-            !(stack.length && quoteStart > stack.at(-1).start && /^ *:::\s*$/.test(line))
-        )
-            continue;
         const close = /^ *:::\s*$/.test(line);
         const named = /^ *:::([A-Za-z][A-Za-z0-9-]*)(?:\s+(.*))?$/.exec(line);
         const div = /^ *:::\s+(\{.*)$/.exec(line);
