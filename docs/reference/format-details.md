@@ -8,7 +8,7 @@ texinfo: { parent: homepage-root, after: [referencenotetypes] }
 
 ## Private governments and seats
 
-`data.government` and `data.seat` accept an ordinary Address or the closed map `{ref: Address, spoiler: true}`. A being's `data.homes` entries, a settlement row's `location`, a skill `model` in `sohl.items` or `hm3.items`, and entries in `sohl.system.commonSkills` or `sohl.commonSkills` accept the same private form. Public output omits a secret field; private output resolves its actual Address. Explicit government null means complete anarchy, and omission means unspecified government. A district's inherited government retains its secrecy marker.
+`data.government` and `data.seat` accept an ordinary Address or the closed map `{ref: Address, spoiler: true}`. A being's `data.homes` entries, a settlement row's `location`, a skill `model` in `sohl.items` or `hm3.items`, and entries in `sohl.system.commonSkills`, `sohl.commonSkills`, or an embedded affiliation item’s `sohl.items[].system.commonSkills` accept the same private form. Public output omits a secret field; private output resolves its actual Address. Explicit government null means complete anarchy, and omission means unspecified government. A district's inherited government retains its secrecy marker.
 
 The published metadata index includes GM-tagged source notes and their companion records. Public SQL infers fields from public records and exposes ordinary scalar government and seat references and null for withheld values; private SQL exposes the actual scalar reference. Private journals deliver actual relationships, including relationship-only supplements for public notes. See [authoring private references](../authoring/frontmatter.md#private-references).
 

@@ -37,13 +37,13 @@ export function readNameRef(span) {
 }
 
 /** A finding at a named attribute part, with the position left out when unknown. */
-function at(span, key, part, file, rule, message) {
+function at(span, key, part, file, rule, message, severity = "error") {
     const site = span.attributePositions?.[key]?.[part];
     return {
         ...(file === undefined ? {} : { file }),
         ...(Number.isFinite(site?.line) ? { line: site.line } : {}),
         ...(Number.isFinite(site?.column) ? { column: site.column } : {}),
-        severity: "error",
+        severity,
         rule,
         message,
     };
@@ -105,7 +105,7 @@ export function nameRefFindings(spans, { file } = {}) {
  * @param {import("./names.mjs").NameCatalog} options.catalog - Resolves an address to its note.
  * @param {Map<string, {raw: string, body: string, bodyLine?: number, bodyColumn?: number}>} [options.parsed] - Captured authored bodies.
  * @param {import("./content-session.mjs").ContentSyntax} [options.syntax] - Exact-text scanner projections.
- * @returns {(note: {file: string, raw: string}) => Array<{file: string, line?: number, column?: number, severity: "error", rule: string, message: string}>} One error per unresolved address.
+ * @returns {(note: {file: string, raw: string}) => Array<{file: string, line?: number, column?: number, severity: "error"|"warning", rule: string, message: string}>} One finding per unresolved address.
  */
 export function createNameRefChecker({ catalog, parsed, syntax }) {
     return ({ file, raw }) => {
@@ -125,14 +125,18 @@ export function createNameRefChecker({ catalog, parsed, syntax }) {
         for (const span of spans) {
             const ref = readNameRef(span);
             if (ref === null || isLocalRef(ref) || catalog.resolve(ref)) continue;
+            const invalid = catalog.addressProblem?.(ref);
             findings.push(
                 at(
                     span,
                     "ref",
                     "value",
                     file,
-                    "name.ref-unresolved",
-                    `ref ${JSON.stringify(ref)} names no note in this package or its declared dependencies`,
+                    invalid ? "name.ref-invalid" : "name.ref-unresolved",
+                    invalid ?
+                        `ref ${JSON.stringify(ref)} must be a note address or a page-local key such as #jane`
+                    :   `ref ${JSON.stringify(ref)} names no note in this package or its declared dependencies`,
+                    invalid ? "error" : "warning",
                 ),
             );
         }

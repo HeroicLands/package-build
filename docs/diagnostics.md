@@ -17,6 +17,8 @@ does not always track its warning count, and how to parse the output
 yourself. `engine/diagnostics.mjs` is the module that owns the contract;
 everything here is read from it.
 
+A missing inline name or spoiler relationship target is a warning and does not stop a build. A malformed inline name address is an error.
+
 ## The located form
 
 A finding about a file is printed as:
@@ -403,18 +405,23 @@ a span takes `.emph` or `.strong`, not both
 
 ## A name's ref
 
-A `ref` on a `.name` span names the note the span stands for. Each finding is an
-`error` located at the attribute part it concerns:
+A `ref` on a `.name` span names the note the span stands for. If a well-formed
+address names a missing note, `name.ref-unresolved` warns at the `ref` value.
+The build keeps the authored name and continues.
 
 ```text
 ref "being-tomr" names no note in this package or its declared dependencies
+```
+
+Type and placement errors point to the attribute they concern.
+
+```text
 data-type is for a name with no note; the ref states the type
 ref= belongs on a .name span; a wikilink never takes ref
 ```
 
-The first points at the `ref` value, the second at `data-type`, the third at
-`ref`. A value beginning `#` is a page-local key and resolves to no note; it is
-a finding only when it is malformed, and then at its value:
+A value beginning `#` is a page-local key. A malformed note address or a
+malformed page-local key reports a `name.ref-invalid` error at the `ref` value.
 
 ```text
 ref "#" must be a note address or a page-local key such as #jane

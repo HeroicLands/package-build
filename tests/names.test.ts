@@ -867,7 +867,7 @@ describe("ref on a name span", () => {
             expect(check({ file: "A.md", raw: `[Anything]{.name ref=${ref}}` }), ref).toEqual([]);
     });
 
-    it("refuses an address that matches nothing at the attribute's value", () => {
+    it("warns for an address that matches nothing at the attribute's value", () => {
         const source = fixture();
         const check = createNameRefChecker({ catalog: createNameCatalog(source) });
         const raw =
@@ -876,11 +876,33 @@ describe("ref on a name span", () => {
         expect(found).toHaveLength(2);
         expect(found[0]).toMatchObject({
             file: "A.md",
-            severity: "error",
+            severity: "warning",
             ...at(raw, "being-tomr"),
         });
         expect(found[0].message).toContain('"being-tomr"');
         expect(found[1]).toMatchObject(at(raw, "pub-sohl-skill-ghost"));
+    });
+
+    it("warns for a declared type with no notes and rejects an unknown type", () => {
+        const source = fixture([
+            { type: "lore", subType: "history", shortcode: "account", name: { full: "Account" } },
+        ]);
+        source.index.types.delete("place");
+        expect(source.index.types.has("place")).toBe(false);
+        const check = createNameRefChecker({ catalog: createNameCatalog(source) });
+        expect(check({ file: "A.md", raw: "[Haven]{.name ref=place-unwritten}" })).toMatchObject([
+            { severity: "warning", rule: "name.ref-unresolved" },
+        ]);
+        expect(check({ file: "A.md", raw: "[Haven]{.name ref=notatype-unwritten}" })).toMatchObject(
+            [{ severity: "error", rule: "name.ref-invalid" }],
+        );
+    });
+
+    it("keeps a malformed address as an error", () => {
+        const check = createNameRefChecker({ catalog: createNameCatalog(fixture()) });
+        expect(check({ file: "A.md", raw: "[Ghost]{.name ref=place-BAD}" })).toMatchObject([
+            { severity: "error", rule: "name.ref-invalid" },
+        ]);
     });
 
     it("refuses ref beside data-type at data-type", () => {

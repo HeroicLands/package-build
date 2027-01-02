@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
@@ -272,20 +272,74 @@ it.each([false, true])(
     },
 );
 
-it("rejects a missing secret relationship target before writing packs", async () => {
+it("warns and compiles a missing secret relationship target", async () => {
     const tree = input(packs.slice(0, 1));
     tree.add("vale", { government: { ref: "affiliation-missing", secret: true } });
-    const marker = path.join(tree.config.paths.packJson, "journals", "keep.txt");
-    write(marker, "Existing output.");
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-        await expect(generatePacksJson({ config: tree.config })).rejects.toThrow(
-            /vale\.md:\d+:\d+: error: Government references a missing target/,
+        await expect(generatePacksJson({ config: tree.config })).resolves.toBeDefined();
+        expect([...warning.mock.calls, ...error.mock.calls].flat().join("\n")).toMatch(
+            /vale\.md:\d+:\d+: warning: Government references a missing target/,
         );
-        expect(fs.readFileSync(marker, "utf8")).toBe("Existing output.");
     } finally {
+        warning.mockRestore();
+        error.mockRestore();
         tree.close();
     }
 });
+
+it.each(["secret", "spoiler"])(
+    "hides an embedded affiliation's %s skill in a Foundry page and retains its reveal",
+    async (flag) => {
+        const tree = input(packs.slice(0, 1), {
+            itemBuilders: ["sohl"],
+            systems: { sohl: { compatibility: { verified: "0.9.0" } } },
+        });
+        tree.add(
+            "hero",
+            {},
+            "```sql\nSELECT to_json(sohl.items) AS skills FROM notes WHERE shortcode = 'hero'\n```",
+            {
+                type: "being",
+                subType: "npc",
+                sohl: {
+                    items: [
+                        {
+                            key: "guild",
+                            type: "affiliation",
+                            name: "Guild",
+                            system: {
+                                commonSkills: [
+                                    { ref: "skill-hidden", [flag]: true },
+                                    "skill-public",
+                                ],
+                            },
+                        },
+                    ],
+                },
+            },
+        );
+        const session = await createContentSession({ config: tree.config });
+        try {
+            const corpus = await session.compileCorpus();
+            const docs = await compile(tree, corpus, "journals");
+            const page = docs.find((doc) => doc.name === "hero");
+            expect(page).toBeDefined();
+            const html = page.pages.map((entry) => entry.text.content).join("\n");
+            expect(html).toContain("skill-public");
+            expect(html).not.toContain("skill-hidden");
+            const supplement = docs.find((doc) => doc.name === "hero — Private facts");
+            expect(supplement).toBeDefined();
+            const reveal = supplement.pages.map((entry) => entry.text.content).join("\n");
+            expect(reveal).toMatch(/<section class="secret"/);
+            expect(reveal).toContain("skill-hidden");
+        } finally {
+            await session.dispose();
+            tree.close();
+        }
+    },
+);
 
 it.each(["gm", "private-default"])(
     "retains a secret seat for an affiliation with prose in a journal-only package (%s)",

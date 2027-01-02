@@ -40,6 +40,7 @@ const compare = (a, b) =>
  * @typedef {object} NameCatalog
  * @property {(label: string, preferred?: {key: string}, kind?: NameKind) => NameMatch|undefined} recognize - Match a whole visible label, among notes of `kind` when it supplies a type.
  * @property {(target: string) => NameMatch|undefined} resolve - Resolve an Address target without its anchor to its indexed identity.
+ * @property {(target: string) => boolean} addressProblem - Whether a target is malformed.
  */
 
 /**
@@ -234,6 +235,16 @@ export function createNameCatalog({ records, index }) {
                     }
                 :   undefined)
             );
+        },
+        addressProblem(target) {
+            const result = readQualifier(
+                target,
+                new Set([...Object.keys(NOTE_VOCABULARY), ...(index.types ?? [])]),
+                index.packages,
+                index.noIndexPackages,
+                index.config,
+            );
+            return !result || (result.reason && result.reason !== "no-content-index");
         },
         resolve(target) {
             const qualified = readQualifier(

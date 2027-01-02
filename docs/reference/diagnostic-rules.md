@@ -124,6 +124,7 @@ to the `spoiler` spelling.
 - `page-list.empty`
 - `place.relation-route-days-mismatch`
 - `place.relation-target-unresolved`
+- `population.secret-relation-unresolved`
 - `portrait.items-unresolved`
 - `see-also.address-unresolved`
 - `settlement.complete-population`

@@ -207,12 +207,14 @@ describe("unwaivable rules", () => {
         const tracker = permissiveTracker();
         const file = "/content/clmb.md";
         const noteError = vi.fn();
+        const noteWarn = vi.fn();
         const compiler: any = {
             exceptionTracker: tracker,
             linkIndex: { sourceAddresses: new Map([[file, "sohl-sohl-skill-clmb"]]) },
             currentNote: { absPath: file },
             errorCount: 0,
             noteError,
+            noteWarn,
         };
         const findings = [
             ...UNWAIVABLE.map((rule, line) => ({
@@ -227,7 +229,12 @@ describe("unwaivable rules", () => {
         expect(() =>
             BasePackCompiler.prototype.reportConvertBodyFindings.call(compiler, findings),
         ).toThrow(/finding\(s\) in the note body/);
-        expect(noteError.mock.calls.map(([message]) => message)).toEqual(UNWAIVABLE);
+        expect(noteError.mock.calls.map(([message]) => message)).toEqual(
+            UNWAIVABLE.filter((rule) => rule !== "population.secret-relation-unresolved"),
+        );
+        expect(noteWarn.mock.calls.map(([message]) => message)).toEqual([
+            "population.secret-relation-unresolved",
+        ]);
         expect(tracker.suppress).toHaveBeenCalledTimes(1);
         expect(tracker.suppress).toHaveBeenCalledWith({
             rule: "link.unresolved",
