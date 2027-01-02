@@ -39,7 +39,8 @@ export const BUILT_PIECE = Object.freeze({
             kind: "address",
             required: true,
             shape: "a language note's Address",
-            describe: "The language whose words, affixes and elements gloss the piece.",
+            describe:
+                "The language whose words, affixes, elements, roots and register names gloss the piece.",
         }),
     ]),
 });

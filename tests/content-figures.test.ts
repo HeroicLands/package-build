@@ -9,6 +9,15 @@ import { scanFigures, renderFigureBlocks, numberFigures } from "../engine/conten
 const caption = (body: string, attrs = "", numbered = true) =>
     `:${numbered ? "@" : ""} A caption${attrs ? ` ${attrs}` : ""}\n\n${body}`;
 describe("leading captions", () => {
+    it("reads kind as the caption category and retains type as an alias", () => {
+        for (const key of ["kind", "type"]) {
+            const source = caption("A paragraph.", `{${key}=verse}`);
+            const rendered = renderFigureBlocks(source);
+            expect(rendered.errors).toEqual([]);
+            expect(rendered.markdown).toContain("content-figure-poem");
+            expect(rendered.markdown).not.toContain(`${key}="verse"`);
+        }
+    });
     it.each([
         ["![A](a.webp)", "figure", "Figure 1"],
         ["![[place-a]]", "figure", "Figure 1"],

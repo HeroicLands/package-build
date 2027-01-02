@@ -8,7 +8,7 @@ texinfo: { parent: homepage-root, after: [referencenotetypes] }
 
 ## Private governments and seats
 
-`data.government` and `data.seat` accept an ordinary Address or the closed map `{ref: Address, spoiler: true}`. A being's `data.homes` entries, a settlement row's `location`, a skill `model` in `sohl.items` or `hm3.items`, and entries in `sohl.system.commonSkills` or `sohl.commonSkills` accept the same private form. Public output omits a secret field; private output resolves its actual Address. Explicit government null means complete anarchy, and omission means unspecified government. A district's inherited government retains its secrecy marker.
+`data.government` and `data.seat` accept an ordinary Address or the closed map `{ref: Address, spoiler: true}`. A being's `data.homes` entries, a settlement row's `location`, a skill `model` in `sohl.items` or `hm3.items`, and entries in `sohl.system.commonSkills`, `sohl.commonSkills`, or an embedded affiliation item’s `sohl.items[].system.commonSkills` accept the same private form. Public output omits a secret field; private output resolves its actual Address. Explicit government null means complete anarchy, and omission means unspecified government. A district's inherited government retains its secrecy marker.
 
 The published metadata index includes GM-tagged source notes and their companion records. Public SQL infers fields from public records and exposes ordinary scalar government and seat references and null for withheld values; private SQL exposes the actual scalar reference. Private journals deliver actual relationships, including relationship-only supplements for public notes. See [authoring private references](../authoring/frontmatter.md#private-references).
 
@@ -2052,10 +2052,10 @@ author's choice, and a name inside authored bold takes no second bold. Each use 
 
 1. A name wikilink is keyed by its address. Every spelling of one address is
    one key, and so is each system's document of one note:
-   `[[place-arden|the vale]]{.name}` and `[Vale]{.name ref=test-note-place-arden}`
+   `[[place-arden|the vale]]{.name}` and `[Vale]{.name addr=test-note-place-arden}`
    share a key.
-2. A `.name` span with a `ref` is keyed by the `ref`: a note address, read as a
-   wikilink's is, or a page-local key such as `ref="#jane"`.
+2. A `.name` span with an `addr` is keyed by the `addr`: a note address, read as a
+   wikilink's is, or a page-local key such as `addr="#jane"`.
 3. Any other `.name` span is keyed by its label, case folded, with its `lang`
    (`en` when the span states none). `[Old Tam]{.name}` and
    `[old tam]{.name}` share a key; `[old tam]{.name lang=vyl}` has its own.
@@ -2070,9 +2070,9 @@ wikilink without the `name` class is a link, not a name, and neither takes
 the bold nor counts.
 
 ```markdown
-[Jane Doe]{.name ref="#jane"} keeps the ferry to [[place-harbor|the harbor]]{.name}.
-[Jane]{.name ref="#jane"} rows it alone, and the river folk call her
-[Miss Gorgeous]{.name ref="#jane"}. [Old Tam]{.name} mends the nets at
+[Jane Doe]{.name addr="#jane"} keeps the ferry to [[place-harbor|the harbor]]{.name}.
+[Jane]{.name addr="#jane"} rows it alone, and the river folk call her
+[Miss Gorgeous]{.name addr="#jane"}. [Old Tam]{.name} mends the nets at
 [[place-harbor|the harbor]]{.name}, and [old tam]{.name} sells them.
 ```
 
@@ -2085,10 +2085,10 @@ not.
 It leaves a valid package passing. Headings, frontmatter, tables, infoboxes,
 code, comments and embeds are outside this check.
 
-1. A `.name` span without a `ref` whose whole text matches an indexed
+1. A `.name` span without an `addr` whose whole text matches an indexed
    `name.full` or a form its `name` lists, ignoring case, should be a link or
-   carry a `ref`: `[[place-arden|Arden Vale]]{.name}`,
-   `[[place-arden|]]{.name}` or `[Arden]{.name ref=place-arden}`. A span with
+   carry an `addr`: `[[place-arden|Arden Vale]]{.name}`,
+   `[[place-arden|]]{.name}` or `[Arden]{.name addr=place-arden}`. A span with
    a `data-type` matches only notes of that type, and only notes of that
    subtype when it names one; an untyped span matches a note of any type. One
    name can belong to two things, so
@@ -2129,20 +2129,9 @@ at the `data-type` attribute's file, line and UTF-16 column. The same attribute
 on a span without the exact `name` class is an ordinary attribute. An untyped
 `.name` is valid; its type is not inferred from a matching note.
 
-An optional `ref` on a `.name` span ties the span to its note without linking
-it: a note address such as `being-tomr`, or a declared dependency's with its
-package prefix, `sohl-note-being-tomr`. The address states the type, so
-`data-type` beside `ref` is an error at `data-type`. A `ref` that resolves to
-no note in this package or its declared dependencies is an error at the
-attribute's value, and `ref` on a span without `.name` is an error at `ref`. A
-wikilink never takes `ref`. A value beginning `#` is a page-local key, such as
-`ref="#jane"`, for a subject with no note: it ties every spelling carrying it
-to one subject within the page, resolves to no note and is never a finding for
-that reason. A key is `#` followed by letters, digits, `_` and `-`, starting
-with a letter or digit; it is the attribute's value, never the span's `{#id}`
-anchor. A `ref` span draws no warning to link the name, and its first use is
-bold under the `ref`'s key. Site and Foundry spans retain `ref` as they retain
-`data-type`; the book adds nothing.
+An optional `addr` on a `.name` span ties it to a note without linking it. Without `data-type`, it is a full address such as `being-tomr`. With `data-type`, it is only the shortcode, as in `[Tom]{.name addr=tomr data-type="being"}`. An existing note must match the type and subtype; a missing note produces a warning. A wikilink takes neither `addr` nor `ref`. The `ref` spelling remains accepted with a deprecation warning.
+
+A value beginning `#` is a page-local key, such as `addr="#jane"`, for a subject with no note. The key ties spellings to one subject within the page. It is `#` followed by letters, digits, `_` and `-`, starting with a letter or digit. It is the attribute's value, never the span's `{#id}` anchor. An `addr` span draws no warning to link the name, and its first use is bold under the address key.
 
 The index captures actual `.name` spans throughout the authored body, including
 headings, tables, verse and spans within links. The first-use bold and the
@@ -3912,7 +3901,7 @@ row has these columns, including on an empty relation:
 | `name`    | `VARCHAR` | Rendered visible text, preserving its spelling.                                              |
 | `type`    | `VARCHAR` | Supplied note type, or `NULL`.                                                               |
 | `subType` | `VARCHAR` | Supplied subtype, or `NULL`.                                                                 |
-| `ref`     | `VARCHAR` | The span's `ref=` as written, a note address or a page-local `#key`, or `NULL`.              |
+| `ref`     | `VARCHAR` | The span's resolved note address or page-local `#key`, or `NULL`.                            |
 | `line`    | `BIGINT`  | Original 1-based source line at the span's opening `[`.                                      |
 | `column`  | `BIGINT`  | Original 1-based UTF-16 source column at that `[`.                                           |
 
@@ -4379,7 +4368,7 @@ secret block or fenced div is a finding at the marker's line and column.
 Write a caption on its own line **before** the item it describes, with a blank line before and after the caption. `:` produces an unnumbered caption; `:@` produces a numbered caption. One or more spaces separate the marker from its text. An optional attribute block at the end accepts an identifier, classes and named attributes:
 
 ```markdown
-:@ Regional trade routes {#trade .border type=table}
+:@ Regional trade routes {#trade .border kind=table}
 
 | Route | Days |
 | ----- | ---- |
@@ -4401,13 +4390,13 @@ The caption attaches to exactly the next supported block:
 | Any other code fence                 | `code`        | Code           |
 | Paragraph, quote block or fenced div | `prose`       | Prose          |
 
-The optional `type` attribute overrides inference and accepts `figure`, `table`, `verse`, `code`, `prose`, and `example`. `type=example` uses **Example 1**, **Example 2**, and so on. It does not allow an unsupported target. A heading, list, thematic break, another caption or end of document after a caption is an error. Caption markers without separating spaces or caption text are errors too.
+The optional `kind` attribute overrides inference and accepts `figure`, `table`, `verse`, `code`, `prose`, and `example`. `kind=example` uses **Example 1**, **Example 2**, and so on. The `type` spelling is also accepted. A caption takes one spelling. It does not allow an unsupported target. A heading, list, thematic break, another caption or end of document after a caption is an error. Caption markers without separating spaces or caption text are errors too.
 
 Identifiers are optional and must be unique within the note. Classes are unrestricted; `.border` uses the shared border style, while other classes can be styled by the medium. On a captioned table or SQL fence, `.full-width` sets the table across the page in a PDF book instead of in one column (`: Regional trade routes {.full-width}`); the other surfaces ignore it. Named attributes use `key=value`, with quoted values for text containing spaces. Use `#id` and `.class` rather than `id=` and `class=`; event-handler attributes are refused.
 
 Each numbered type has its own counter. Websites and Foundry number within a note; books number across their reading order. Unnumbered captions neither display nor consume a number. A map image can retain its asset-derived **Map** classification when no type is specified.
 
-`{{ref "#trade"}}` displays the numbered label as a link. `form="full"` includes caption text and `form="title"` displays the caption alone. Use title form for an unnumbered caption. Cross-note references can name the note address before the anchor, such as `{{ref "place-harbor#trade"}}`; the displayed number belongs to the target on the surface rendering it. Links inside caption text contribute their visible text to references, so the reference does not contain a nested link.
+`{{ref "#trade"}}` displays the numbered label as a link. `show="full"` includes caption text and `show="title"` displays the caption alone. Use title form for an unnumbered caption. `form` is also accepted as a spelling of `show`. Cross-note references can name the note address before the anchor, such as `{{ref "place-harbor#trade"}}`; the displayed number belongs to the target on the surface rendering it. Links inside caption text contribute their visible text to references, so the reference does not contain a nested link.
 
 Foundry gives a captioned item a JournalEntryPage holding the item alone, named for its number or, unnumbered, for the caption's visible text — links and emphasis reduced to the words a reader sees. A solitary image with a plain caption can use an image page; captions with inline markup and other items use text pages. The body after the item resumes on a continuation page carrying the interrupted section's name, level and classes, with its title hidden; nothing is emitted when the next page begins straight after the item. On the website and in the book the item stays in the flow of the surrounding page.
 
@@ -4436,7 +4425,7 @@ The watch wears [a _blue_ sash]{#watch-sash .uniform lang=en}.
 ```
 
 The exact `.name` class marks a name, with optional `data-type="type/subType"`;
-see [marking names in prose](#marking-names-in-prose) for the vocabulary, `ref=` and index.
+see [marking names in prose](#marking-names-in-prose) for the vocabulary, `addr=` and index.
 The exact `.spoiler` class marks the enclosed text as an inline spoiler:
 
 ```markdown
@@ -8079,7 +8068,7 @@ example, `built: [shared, {form: old-, language: skill-parentlng}]` takes
 piece resolves against words, then affixes, then elements of its selected
 language, followed by each ancestor
 in `data.family` order. An element matches its `form` or an entry in `variants`
-and supplies its `sense` as the gloss. A piece written with different joining
+and supplies its `sense` as the gloss. After those matches, a root supplies its `sense`; a complete register name supplies its declared `gloss` when no other piece matches. A piece written with different joining
 hyphens still matches (`am-` finds the word `am`); exact spellings throughout
 the lineage are checked first. A closing ending such as `-a` cannot match a
 link element such as `-a-` through this fallback, but can match another eligible
@@ -8149,25 +8138,25 @@ inherited.
 
 Each finding is located at the key at fault:
 
-| Finding                                                                    | Severity |
-| -------------------------------------------------------------------------- | -------- |
-| A word key or `data.family` on a skill of another subType, at the key      | error    |
-| A `data.family` naming no language note, at the value                      | error    |
-| A `data.family` chain that returns to its start, at the value              | error    |
-| An unknown, missing or wrongly shaped key in an entry                      | error    |
-| A class whose base or modifier is not in the master set                    | error    |
-| A modifier `data.classModifiers` does not declare                          | error    |
-| A declared modifier no word uses, at the modifier                          | warning  |
-| A `field` not among `data.fields`                                          | error    |
-| A `borrowed` source with no `language`                                     | error    |
-| A repeated NFC form and class without distinct valid senses, at the second | error    |
-| An invalid `sense`, at the value                                           | error    |
-| A `gloss` list with no sense                                               | error    |
-| A language Address that does not resolve                                   | error    |
-| A language Address naming something other than a language skill            | error    |
-| A pronunciation that is not a respelling                                   | error    |
-| A `frame` that no `sounds.frames` of the language or an ancestor names     | error    |
-| A `built` piece no word, affix or element in its lineage glosses           | warning  |
+| Finding                                                                               | Severity |
+| ------------------------------------------------------------------------------------- | -------- |
+| A word key or `data.family` on a skill of another subType, at the key                 | error    |
+| A `data.family` naming no language note, at the value                                 | error    |
+| A `data.family` chain that returns to its start, at the value                         | error    |
+| An unknown, missing or wrongly shaped key in an entry                                 | error    |
+| A class whose base or modifier is not in the master set                               | error    |
+| A modifier `data.classModifiers` does not declare                                     | error    |
+| A declared modifier no word uses, at the modifier                                     | warning  |
+| A `field` not among `data.fields`                                                     | error    |
+| A `borrowed` source with no `language`                                                | error    |
+| A repeated NFC form and class without distinct valid senses, at the second            | error    |
+| An invalid `sense`, at the value                                                      | error    |
+| A `gloss` list with no sense                                                          | error    |
+| A language Address that does not resolve                                              | error    |
+| A language Address naming something other than a language skill                       | error    |
+| A pronunciation that is not a respelling                                              | error    |
+| A `frame` that no `sounds.frames` of the language or an ancestor names                | error    |
+| A `built` piece no word, affix, element, root or register name in its lineage glosses | warning  |
 
 The `words` relation holds one row per word — see
 [Content tables](#content-tables) — and a table of them is an `sql` fence over

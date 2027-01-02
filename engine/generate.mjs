@@ -869,6 +869,10 @@ export async function generatePacksJson({
         privateTables: corpus.audiences.all.sqlTables,
         foreign: corpus.foreign,
         resolve: (address) => resolvePopulationReference(corpus.audiences.all.linkIndex, address),
+        warn: (finding) => {
+            if (reportPreparation) corpusWarnings.push(finding);
+            else emitDiagnostic(finding);
+        },
     });
     if (reportPreparation)
         for (const finding of [...corpusProblems, ...corpusWarnings]) emitDiagnostic(finding);

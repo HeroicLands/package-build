@@ -124,6 +124,86 @@ describe("character creation reference warnings", () => {
     );
 });
 
+it(
+    "reports a missing secret relationship in the complete build",
+    () => {
+        const input = sessionFixture();
+        fs.writeFileSync(
+            path.join(input.config.paths.content, "MissingGovernment.md"),
+            "---\ntype: place\nsubType: region\nshortcode: missinggovernment\nname: {full: Missing Government}\ndata:\n  government: {ref: affiliation-absent, secret: true}\n---\n\nA place.\n",
+        );
+        try {
+            const result = spawnSync(
+                process.execPath,
+                [CLI, "content", "build", "--calendaria-version", "1.4.2"],
+                {
+                    cwd: input.root,
+                    env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                    encoding: "utf8",
+                },
+            );
+            const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
+            expect(result.status, output).toBe(0);
+            expect(output.match(/warning: Government references a missing target/g)).toHaveLength(
+                1,
+            );
+            expect(output).toContain("[population.secret-relation-unresolved]");
+        } finally {
+            fs.rmSync(input.root, { recursive: true, force: true });
+        }
+    },
+    subprocessTimeout(2),
+);
+
+describe("inline name references in the complete build", () => {
+    it.each([
+        ["place-missing", 0, "warning", "name.ref-unresolved"],
+        ["place-BAD", 1, "error", "name.ref-invalid"],
+    ])(
+        "reports %s without changing its authored name",
+        (target, status, severity, rule) => {
+            const input = sessionFixture();
+            const file = path.join(input.config.paths.content, "NamedPlace.md");
+            fs.writeFileSync(
+                file,
+                `---\ntype: lore\nsubType: history\nshortcode: namedplace\nname: {full: Named Place}\n---\n\nThe [Unwritten Haven]{.name ref=${target}} awaits.\n`,
+            );
+            try {
+                const result = spawnSync(
+                    process.execPath,
+                    [CLI, "content", "build", "--calendaria-version", "1.4.2"],
+                    {
+                        cwd: input.root,
+                        env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                        encoding: "utf8",
+                    },
+                );
+                const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
+                expect(result.status, output).toBe(status);
+                expect(output).toContain(`${severity}: ref "${target}"`);
+                expect(output).toContain(`[${rule}]`);
+                if (status === 0) {
+                    expect(
+                        fs.existsSync(
+                            path.join(input.config.paths.contentIndex, ".publication-ready"),
+                        ),
+                    ).toBe(true);
+                    const journalDir = path.join(input.config.paths.packJson, "journals");
+                    const pages = fs
+                        .readdirSync(journalDir)
+                        .filter((name) => name.endsWith(".json"))
+                        .map((name) => fs.readFileSync(path.join(journalDir, name), "utf8"))
+                        .join("\n");
+                    expect(pages).toContain("Unwritten Haven");
+                }
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        subprocessTimeout(2),
+    );
+});
+
 describe("a content command reaches the content", () => {
     it(
         "documents the selected-note SQL option on content check",

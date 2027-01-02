@@ -49,7 +49,7 @@ function literalHeadingLines(source) {
 export const HEADING_LINE = /^\s*(#{1,6})\s+(.+?)\s*#*\s*$/;
 
 /** The braces a heading's text may end with, and what is inside them. */
-const SUFFIX = /^(.*?)\s*\{([^}\n]*)\}\s*$/;
+const SUFFIX = /^(.*?)\s*(?<!\])\{([^}\n]*)\}\s*$/;
 
 /**
  * A heading's id.
@@ -96,6 +96,12 @@ export function splitHeadingAttributes(heading) {
         // on a named block, because a heading writes its attributes onto the
         // element on both HTML surfaces.
         const refused = refusedAttributeFindings(parsed.values);
+        for (const key of ["lang", "enc", "font"])
+            if (Object.hasOwn(parsed.values, key))
+                refused.push({
+                    rule: "content.heading-run-attribute",
+                    message: `${key}= belongs on a span within the heading`,
+                });
         problems = [...parsed.problems, ...refused.map(({ message }) => message)];
         problemRules = [...parsed.problemRules, ...refused.map(({ rule }) => rule)];
     } else if (match[2].trim()) {

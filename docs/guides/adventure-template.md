@@ -18,6 +18,8 @@ This page holds a blank adventure note that follows the [Adventure Authoring Gui
 
 To start an adventure, copy the note below into the package's content directory and save it as a Markdown file. Then follow the guide's [authoring procedure](adventures.md#authoring-procedure). The comments in the front matter and the body explain each part. No section or key has to be written. Like every other note, the note carries a shortcode, a name and a description, and a scene that is written carries an `id`. Delete the comments when you are done.
 
+Name the adventure as a **campaign adventure** or a **one-shot** in its prose. A one-shot has few prerequisites and a visible, durable reward the party can take away. A campaign adventure may reward clues, standing, debts or access. A campaign adventure lists its campaign in `data.parents`, and the campaign lists its adventures in its body. A one-shot leaves `data.parents` empty and may name related campaigns in its prose.
+
 A package that adopts the guide can keep its own copy of this note with its own tags, pack folder and prose rules. Its adventures then start from that copy.
 
 ```markdown
@@ -38,7 +40,7 @@ data:
   packFolder: adventures # the pack the package routes adventures to
   # the page's hero image: an image Address, cut to 1792 x 768, or none
   banner: image-shortcode
-  parents: [] # the campaign this adventure sits within
+  parents: [] # the campaign a campaign adventure belongs to
   shape: hub # hub | gauntlet | web | site | countdown | siege | heist | journey
   plannedSessions: 1 # 1 to 4 sessions of four hours, as planned; play may differ
   # what sorts of things the adventure has, for search; kind is any word
@@ -227,6 +229,8 @@ How to use this template
 ## At a glance
 
 <!-- The build adds Where and when, Objectives and Requires here, from the adventure scene SX. Write Where and when yourself only when SX has no environment and no start location. -->
+
+**Kind.** Campaign adventure, with its campaign; or one-shot, with any related campaigns.
 
 **Goal.** The question the adventure scene's first objective names.
 

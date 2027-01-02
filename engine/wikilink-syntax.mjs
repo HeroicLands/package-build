@@ -90,6 +90,10 @@ export function parseWikilink(rawInner, literal = "") {
         attributes.problems.push("a wikilink never takes ref; its address is its ref");
         attributes.problemRules.push("link.ref-attribute");
     }
+    if (attributes && Object.hasOwn(attributes.values, "addr")) {
+        attributes.problems.push("a wikilink never takes addr; it has its own address");
+        attributes.problemRules.push("link.ref-attribute");
+    }
     return {
         inner: inner.trim(),
         target,

@@ -2368,6 +2368,45 @@ package-build content check --calendaria-version 1.4.2 --notes "assets/content/O
 
 `package-build content build`, `package-build release`.
 
+### `package-build content migrate attributes [paths..]`
+
+**NAME**
+
+Rewrite contextual attribute spellings in Markdown notes.
+
+**SYNOPSIS**
+
+```text
+package-build content migrate attributes [paths..] [--check]
+```
+
+**DESCRIPTION**
+
+Rewrites caption `type=` to `kind=`, glyph `size=` to `display=`, `ref` expression `form=` to `show=`, and `.name` span `ref=` to `addr=`. The command uses parsed key positions. It preserves quoted values, frontmatter, code examples, verse forms, and unrelated size or type attributes.
+
+Paths name Markdown files or directories. With no paths, the command reads the configured content tree. If both spellings occur on one construct, that construct stays unchanged and produces a located warning.
+
+**OPTIONS**
+
+| Option    | Type    | Default | Description                                |
+| --------- | ------- | ------- | ------------------------------------------ |
+| `--check` | boolean | false   | Count affected files without writing them. |
+
+**EXIT STATUS**
+
+0 when every file is read, including when `--check` finds pending rewrites or conflicting spellings produce warnings. 1 when a path is missing or a file cannot be read or written.
+
+**EXAMPLES**
+
+```bash
+package-build content migrate attributes --check
+package-build content migrate attributes assets/content
+```
+
+**SEE ALSO**
+
+`package-build content migrate spoiler`, `package-build content check`.
+
 ### `package-build content migrate spoiler [paths..]`
 
 **NAME**
@@ -3514,7 +3553,8 @@ Reads every matched file; `--write` rewrites them.
 
 1 if `--check` and `--write` are both named. 1 if any file is unformatted
 (`--check` mode) or could not be formatted at all (`--write` mode).
-Otherwise 0.
+Markup errors also fail and prevent rewriting that file. Warnings are printed,
+permit formatting, and do not change the exit status. Otherwise 0.
 
 **EXAMPLES**
 
@@ -3582,8 +3622,8 @@ their original source locations. Verse markup validation remains active.
 
 **EXIT STATUS**
 
-1 if any finding remains after fixing (or without `--fix`, if any finding
-exists at all). Otherwise 0.
+1 if any error remains after fixing (or without `--fix`, if any error
+exists). Warnings are printed and do not change the exit status. Otherwise 0.
 
 **EXAMPLES**
 

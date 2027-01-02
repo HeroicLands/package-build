@@ -260,6 +260,17 @@ export function publicSystemSkillReferences(fm, { system, authoredItems = fm.aut
                     !privateSystemKeys.has(entry?.key) &&
                     (!hiddenNeutralKeys.has(entry?.key) || independent(entry)),
             );
+            for (let index = 0; index < out[key].items.length; index++) {
+                const entry = out[key].items[index];
+                if (!entry?.system || !Array.isArray(entry.system.commonSkills)) continue;
+                out[key].items[index] = {
+                    ...entry,
+                    system: {
+                        ...entry.system,
+                        commonSkills: publicItemReferences(entry.system.commonSkills),
+                    },
+                };
+            }
         } else if (Object.hasOwn(block, "items")) delete out[key].items;
         if (Array.isArray(block.commonSkills))
             out[key].commonSkills = publicItemReferences(block.commonSkills);

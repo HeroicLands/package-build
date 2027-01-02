@@ -144,6 +144,23 @@ export function privateRelationshipFacts(fm) {
         }
         if (!Array.isArray(block?.items)) continue;
         for (const [index, entry] of block.items.entries()) {
+            if (Array.isArray(entry?.system?.commonSkills))
+                for (const [skillIndex, skill] of entry.system.commonSkills.entries())
+                    if (isSecretReference(skill))
+                        facts.push({
+                            label: "Skill",
+                            supplement: true,
+                            address: encodeAddresses(skill.ref),
+                            path: [
+                                blockName,
+                                "items",
+                                index,
+                                "system",
+                                "commonSkills",
+                                skillIndex,
+                                "ref",
+                            ],
+                        });
             const neutralIndex =
                 typeof entry?.key === "string" ?
                     neutral.findIndex((item) => item?.key === entry.key)
@@ -175,11 +192,12 @@ export function privateRelationshipFacts(fm) {
  * @param {Map<string, object[]>} [options.privateTables] - Private prepared sections establishing inline delivery.
  * @param {object} [options.foreign] - Dependency records for site populations.
  * @param {(address: string) => object|undefined} [options.resolve] - Resolve relationship targets.
+ * @param {(finding: object) => void} [options.warn] - Report missing targets.
  * @returns {{pack:string|undefined, subjects:object[]}}
  */
 export function populationJournalPlan(
     records,
-    { router, config, parsed, contentBase, privateTables, foreign, resolve },
+    { router, config, parsed, contentBase, privateTables, foreign, resolve, warn },
 ) {
     const subjects = [];
     const compiledPack = (name) =>
@@ -200,14 +218,11 @@ export function populationJournalPlan(
                         relation.path ?? ["data", relation.label.toLowerCase()],
                         { key: true },
                     ),
-                    severity: "error",
+                    severity: "warning",
                     rule: "population.secret-relation-unresolved",
                     message: `${relation.label} references a missing target: ${relation.address}.`,
                 };
-                throw Object.assign(new Error(formatDiagnostic(finding)), {
-                    located: true,
-                    findings: [finding],
-                });
+                warn?.(finding);
             }
         }
         const ownPack = router.resolveOrNull(fm, "JournalEntry");

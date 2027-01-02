@@ -163,7 +163,7 @@ describe("a marked name that names an indexed note", () => {
         ]);
         expect(found[0].message).toContain("Arden Vale");
         expect(found[0].message).toContain("test-note-place-arden");
-        expect(found[0].message).toContain("ref=");
+        expect(found[0].message).toContain("addr=");
         expect(found.every((finding) => finding.severity === "warning")).toBe(true);
     });
 
@@ -397,6 +397,14 @@ const VOCABULARY = {
 };
 
 describe("the key of a name's use", () => {
+    it("shares a first-use key between typed addresses and wikilinks", () => {
+        expect(
+            keys(
+                "[Vale]{.name addr=arden data-type=place}, [[place-arden|Arden]]{.name}",
+                VOCABULARY,
+            ),
+        ).toEqual(["note:test-place-arden", "note:test-place-arden"]);
+    });
     it("is a span's page-local ref, whatever the span says", () => {
         expect(
             keys(

@@ -13,8 +13,9 @@
 
 import { describe, expect, it } from "vitest";
 
-import { RUN_KEYS, scanRuns } from "../engine/content-scripts.mjs";
+import { RUN_KEYS, scanRuns, renderRuns } from "../engine/content-scripts.mjs";
 import { VERSE_KEYS, scanVerse } from "../engine/content-verse.mjs";
+import { renderBlocks } from "../engine/content-blocks.mjs";
 
 const VALUE: Record<string, string> = { lang: "en", font: "serif", enc: "demo" };
 
@@ -36,6 +37,21 @@ describe("the keys a run is marked with", () => {
         const poem = `:::verse {${key}=${VALUE[key] ?? "x"}}\nx\n:::`;
         expect(scanVerse(poem).errors).toEqual([]);
         expect(VERSE_KEYS).toContain(key);
+    });
+
+    it("accepts a language on a spoiler fence", () => {
+        const source = ':::spoiler {lang=en title="Secret title"}\nHidden text.\n:::';
+        const result = scanRuns(source, {});
+        expect(result.errors.filter((error) => error.rule === "content.run-key-placement")).toEqual(
+            [],
+        );
+        expect(result.runs.map((run) => run.kind)).toContain("block");
+        for (const target of ["web", "foundry"] as const) {
+            const rewritten = renderRuns(source, {}).markdown;
+            const rendered = renderBlocks(rewritten, target).markdown;
+            expect(rendered).toContain("Secret title");
+            expect(rendered).toContain(target === "web" ? "<details" : "<section");
+        }
     });
 
     it("leaves script= unread, and a verse div refuses it as an unknown key", () => {

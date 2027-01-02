@@ -16,6 +16,7 @@ import { createNotesDatabaseScope, openNotesDatabase } from "../engine/sql-table
 import {
     populationJournalPlan,
     populationJournalMarkdown,
+    privateRelationshipFacts,
 } from "../engine/population-journals.mjs";
 import { createPackRouter } from "../engine/pack-router.mjs";
 import { makeId } from "../engine/ids.mjs";
@@ -365,7 +366,16 @@ it("omits spoiler skill references in spoiler-free index and preserves spoiler a
         data: { items: [hiddenItem, publicItem] },
         authoredItems: [hiddenItem, publicItem],
         sohl: {
-            items: [hiddenItem, publicItem],
+            items: [
+                hiddenItem,
+                publicItem,
+                {
+                    key: "guild",
+                    type: "affiliation",
+                    name: "Guild",
+                    system: { commonSkills: [secret, "demo-sohl-skill-public"] },
+                },
+            ],
             system: { commonSkills: [secret, "demo-sohl-skill-public"] },
         },
     };
@@ -374,6 +384,17 @@ it("omits spoiler skill references in spoiler-free index and preserves spoiler a
     expect(published).not.toContain("hidden");
     expect(published).toContain("demo-sohl-skill-public");
     expect(JSON.stringify(projectPopulationFrontmatter(record, "all"))).toContain("hidden");
+    expect(
+        privateRelationshipFacts(record).some(
+            (fact) => fact.path?.join(".") === "sohl.items.2.system.commonSkills.0.ref",
+        ),
+    ).toBe(true);
+    const { pageFrontmatter } = await import("../engine/site-page.mjs");
+    expect(
+        JSON.stringify(
+            pageFrontmatter({ pkg: "demo", slug: "hero", name: "Hero", fm: record }, {}),
+        ),
+    ).not.toContain("hidden");
     expect(record).toEqual(before);
 });
 
@@ -493,6 +514,21 @@ it.each(["public", "all"])(
                 type: "being",
                 shortcode: "hero",
                 data: { homes: [{ ref: "demo-note-place-hiddenhome", secret: true }] },
+                sohl: {
+                    items: [
+                        {
+                            key: "guild",
+                            type: "affiliation",
+                            name: "Guild",
+                            system: {
+                                commonSkills: [
+                                    { ref: "demo-sohl-skill-hidden", secret: true },
+                                    "demo-sohl-skill-public",
+                                ],
+                            },
+                        },
+                    ],
+                },
             },
             {
                 package: "demo",
@@ -523,7 +559,11 @@ it.each(["public", "all"])(
             expect(crown.data.settlements[0].location).toBe(
                 audience === "all" ? "demo-note-place-hiddenhold" : undefined,
             );
+            expect(JSON.stringify(hero.sohl.items[0].system.commonSkills)).toContain(
+                "skill-public",
+            );
             if (audience === "public") expect(source).not.toContain("hidden");
+            else expect(source).toContain("skill-hidden");
         } finally {
             await db.close();
             fs.rmSync(dir, { recursive: true, force: true });

@@ -274,16 +274,16 @@ const HELPERS = Object.freeze([
     Object.freeze({
         name: "ref",
         params:
-            'address [form="number"|"full"|"title"] ' +
+            'address [show="number"|"full"|"title"] ' +
             '| address field="when"|"until"|"kind"|"summary"|"name"',
         summary:
             'A link to a captioned item, by its anchor — `"#thorn"` on this note, ' +
-            '`"note-address#thorn"` on another. `form` is `number` (the default, and ' +
+            '`"note-address#thorn"` on another. `show` is `number` (the default, and ' +
             'admitted explicitly), rendering "Figure 13"; `full`, the number and the ' +
             "caption; or `title`, the caption alone. Always renders as a link to the " +
             "figure, and a link inside the caption contributes only its label text. " +
             "The number rendered is the one the figure carries on the surface doing " +
-            "the rendering, whichever note names it. With `field` in place of `form`, " +
+            "the rendering, whichever note names it. With `field` in place of `show`, " +
             'the address names an event — `"place-ironfells#sack"`, `"#sack"` on this ' +
             'note, or `"lore-founding"` for a note holding one event — and the reference ' +
             "prints that event's `when`, `until`, `kind`, `summary` or `name` as plain " +
@@ -292,8 +292,14 @@ const HELPERS = Object.freeze([
             ({ figures, eventContext, onMissingEvent }) =>
             (address, options) => {
                 const hash = options?.hash ?? {};
+                if (Object.hasOwn(hash, "show") && Object.hasOwn(hash, "form"))
+                    throw expressionError(
+                        RangeError,
+                        "expression.ref-form-and-field",
+                        "ref takes show= or form=, not both",
+                    );
                 if (Object.hasOwn(hash, "field")) {
-                    if (Object.hasOwn(hash, "form"))
+                    if (Object.hasOwn(hash, "form") || Object.hasOwn(hash, "show"))
                         throw expressionError(
                             RangeError,
                             "expression.ref-form-and-field",
@@ -308,7 +314,7 @@ const HELPERS = Object.freeze([
                         throw expressionError(RangeError, result.rule, result.problem);
                     return result.text;
                 }
-                const form = Object.hasOwn(hash, "form") ? hash.form : "number";
+                const form = hash.show ?? hash.form ?? "number";
                 const formFault = refFormFault(form);
                 if (formFault) throw expressionError(RangeError, "expression.ref-form", formFault);
                 if (typeof address !== "string" || !address.trim())
@@ -344,7 +350,7 @@ const HELPERS = Object.freeze([
 ]);
 
 /** What a reference writing both `form` and `field` is told. */
-const REF_BOTH_FAULT = "ref takes form= for a figure or field= for an event, not both";
+const REF_BOTH_FAULT = "ref takes show= or form= for a figure, or field= for an event, not both";
 
 /** An event field is a literal, even when a helper supplies the address. */
 function eventFieldFault(field) {
@@ -651,7 +657,14 @@ export function sqlQueriesInMarkdown(body, fm = {}) {
  * @returns {{rule: string, message: string}|null} A finding, or `null` when the call is sound.
  */
 function refCallFault(node, figures, eventContext) {
-    const pair = node.hash?.pairs?.find((entry) => entry.key === "form");
+    const oldPair = node.hash?.pairs?.find((entry) => entry.key === "form");
+    const showPair = node.hash?.pairs?.find((entry) => entry.key === "show");
+    if (oldPair && showPair)
+        return referenceFault(
+            "expression.ref-form-and-field",
+            "ref takes show= or form=, not both",
+        );
+    const pair = showPair ?? oldPair;
     const fieldPair = node.hash?.pairs?.find((entry) => entry.key === "field");
     if (fieldPair) {
         if (fieldPair.value.type !== "StringLiteral")
@@ -670,7 +683,7 @@ function refCallFault(node, figures, eventContext) {
     if (pair && pair.value.type !== "StringLiteral")
         return referenceFault(
             "expression.ref-form-quoted",
-            `ref's form must be a quoted string — one of ${REF_FORMS.join(", ")}`,
+            `ref's ${pair.key} must be a quoted string — one of ${REF_FORMS.join(", ")}`,
         );
     const form = pair ? pair.value.value : "number";
     const formFault = refFormFault(form);

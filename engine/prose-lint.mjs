@@ -38,6 +38,7 @@ import {
     sharedPrettierOptionsFor,
 } from "./prose-config.mjs";
 import { markupFindings } from "./markup-validation.mjs";
+import { isErrorFinding } from "./reference-warnings.mjs";
 import { MarkdownConfigError, runMarkdownlint } from "./markdownlint-run.mjs";
 import { walkFiles } from "./walk-files.mjs";
 
@@ -166,11 +167,9 @@ export async function checkFormatting(root, opts = {}) {
         };
         const source = fs.readFileSync(file, "utf8");
         if (["markdown", "mdx"].includes(info.inferredParser)) {
-            const syntaxErrors = markupFindings(source, file);
-            if (syntaxErrors.length) {
-                findings.push(...syntaxErrors);
-                continue;
-            }
+            const syntaxFindings = markupFindings(source, file);
+            findings.push(...syntaxFindings);
+            if (syntaxFindings.some(isErrorFinding)) continue;
         }
 
         const format = (input) =>
@@ -427,7 +426,7 @@ function toDiagnostic(directory, result) {
  *   markdown file.
  * @param {boolean} [opts.fix=false] - Apply the fixes markdownlint can make.
  * @returns {Promise<{findings: object[], exitCode: number}>} The findings, and
- *   an exit code that is 1 when there are any.
+ *   an exit code that is 1 when an error remains.
  */
 export async function lintMarkdown(root, opts = {}) {
     const { paths, fix = false } = opts;
@@ -466,5 +465,5 @@ export async function lintMarkdown(root, opts = {}) {
     }
 
     const findings = [...results.map((result) => toDiagnostic(directory, result)), ...markup];
-    return { findings, exitCode: findings.length ? 1 : 0 };
+    return { findings, exitCode: findings.some(isErrorFinding) ? 1 : 0 };
 }

@@ -146,7 +146,7 @@ describe("the fence's own findings", () => {
                 ["content.scroll-rows", "content.scroll-cols"],
             ],
             ["```scroll rows=2\ntext\n```", ["content.scroll-attributes-braces"]],
-            ["```scroll {#seal}\ntext\n```", ["content.scroll-id"]],
+            ["```scroll {#seal}\ntext\n```", []],
             ["```scroll {width=2}\ntext\n```", ["content.scroll-attribute-unknown"]],
             ["```scroll\n\n```", ["content.scroll-empty"]],
             ["```scroll\ntext", ["content.scroll-unclosed"]],
@@ -181,14 +181,14 @@ describe("the fence's own findings", () => {
         ]);
     });
 
-    it("refuses a key it does not take, an id, an empty body and a missing close", () => {
+    it("accepts anchors and refuses unknown keys, empty bodies and missing closes", () => {
         expect(
             located(scanScrolls("```scroll {rows=3 width=2 enc=teng-chou}\nchen\n```\n").errors),
         ).toEqual([
             "1:19: `width=` is not a scroll attribute; a scroll takes `rows=`, `cols=`, `lang=`, `font=` and `enc=`",
         ]);
         expect(located(scanScrolls("```scroll {#seal enc=teng-chou}\nchen\n```\n").errors)).toEqual(
-            ["1:1: a scroll fence takes no `#id`"],
+            [],
         );
         expect(located(scanScrolls("```scroll {enc=teng-chou}\n\n```\n").errors)).toEqual([
             "1:1: scroll fence is empty",

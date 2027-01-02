@@ -30,7 +30,7 @@
  *   an ancestor's;
  * - every source language resolves, and names a language skill;
  * - a pronunciation is a respelling;
- * - a `built` piece no word, affix or element of the language glosses is a warning.
+ * - a `built` piece no word, affix, element, root or register name of the language glosses is a warning.
  *
  * {@link checkLanguageFamily} owns `data.family`, the parent language a
  * daughter reads words from: it is stated only on a language, names a
@@ -342,7 +342,7 @@ export function checkLanguageWords(note, { index } = {}) {
                 finding(
                     isMap(piece) ? [...path, "form"] : path,
                     "warning",
-                    `the piece \`${form}\` of \`${word.form}\` matches no word, affix or element of ` +
+                    `the piece \`${form}\` of \`${word.form}\` matches no word, affix, element, root or register name of ` +
                         (isMap(piece) ? "its named language" : "this language") +
                         " or its ancestors, so it prints with no gloss",
                 ),

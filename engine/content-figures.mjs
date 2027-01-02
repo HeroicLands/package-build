@@ -231,12 +231,22 @@ export function scanFigures(source, { resolveRole = () => undefined } = {}) {
             fault(i, message, attributes.problemRules[index]);
         for (const { message, rule } of refusedAttributeFindings(attributes.values))
             fault(i, message, rule);
-        const explicit = attributes.values.type;
+        const explicit = attributes.values.kind ?? attributes.values.type;
+        if (attributes.values.kind && attributes.values.type)
+            fault(
+                i,
+                "a caption takes kind= or type=, not both",
+                "content.caption-type-unsupported",
+            );
         if (
             explicit &&
             !["figure", "table", "verse", "code", "prose", "example"].includes(explicit)
         )
-            fault(i, `unsupported caption type "${explicit}"`, "content.caption-type-unsupported");
+            fault(
+                i,
+                `unsupported caption ${attributes.values.kind ? "kind" : "type"} "${explicit}"`,
+                "content.caption-type-unsupported",
+            );
         if (!caption) fault(i, "a caption needs text", "content.caption-text-required");
         let bodyStart = i + 1;
         while (bodyStart < lines.length && !lines[bodyStart].trim()) bodyStart++;
@@ -447,10 +457,14 @@ export function renderFigureBlocks(
         const classes = ["content-figure", `content-figure-${numbered.kind}`, ...figure.classes];
         const id = figure.slug ? ` id="${escapeHtml(figure.slug)}"` : "";
         const attrs = Object.entries(figure.attributes ?? {})
-            .filter(([key]) => key !== "type")
+            .filter(([key]) => !["type", "kind", "title"].includes(key))
             .map(([key, value]) => ` ${key}="${escapeHtml(value)}"`)
             .join("");
         output.push(`<div${id} class="${escapeHtml(classes.join(" "))}"${attrs}>`);
+        if (figure.attributes.title)
+            output.push(
+                `<header class="block-title">${renderInline(figure.attributes.title)}</header>`,
+            );
         if (figure.kind === "figure" || figure.kind === "map") {
             output.push(renderMarkdown(contents).trim());
         } else {

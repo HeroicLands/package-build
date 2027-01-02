@@ -76,11 +76,15 @@ to the `spoiler` spelling.
 - `compile.address-field-uuid-missing`
 - `compile.asset-alternative-unshipped`
 - `compile.asset-stand-in-missing`
+- `content.attribute-deprecated`
+- `content.attribute-unknown`
 - `content.deprecated-spoiler-spelling`
 - `content.footnote-undefined`
 - `content.footnote-unused`
 - `content.run-language-unknown`
 - `content.run-word-unknown`
+- `content.scroll-attribute-unknown`
+- `content.verse-attribute-refused`
 - `coverage.affiliation-location-unresolved`
 - `culture.affiliation-reach`
 - `culture.language-unresolved`
@@ -120,10 +124,12 @@ to the `spoiler` spelling.
 - `map.chart-border-unresolved`
 - `map.place-parent-unresolved`
 - `map.route-unresolved`
+- `name.ref-deprecated`
 - `name.ref-unresolved`
 - `page-list.empty`
 - `place.relation-route-days-mismatch`
 - `place.relation-target-unresolved`
+- `population.secret-relation-unresolved`
 - `portrait.items-unresolved`
 - `see-also.address-unresolved`
 - `settlement.complete-population`
@@ -749,6 +755,7 @@ to the `spoiler` spelling.
 | `content.attribute-assignment-invalid`           | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Each attribute that is neither an id nor a class is written as key=value.                                                         |
 | `content.attribute-class-duplicate`              | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An attribute list writes each class once.                                                                                         |
 | `content.attribute-class-invalid`                | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An attribute list writes each class as a valid name.                                                                              |
+| `content.attribute-deprecated`                   | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A contextual attribute uses its canonical spelling.                                                                               |
 | `content.attribute-event-handler`                | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An attribute list does not set an event handler.                                                                                  |
 | `content.attribute-id-duplicate`                 | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An attribute list has at most one id.                                                                                             |
 | `content.attribute-id-invalid`                   | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An attribute list writes its id as a valid name.                                                                                  |
@@ -757,6 +764,7 @@ to the `spoiler` spelling.
 | `content.attribute-owned`                        | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An attribute list sets an id or a class with the shorthand rather than a key.                                                     |
 | `content.attribute-quote-trailing`               | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A quoted attribute value is followed by whitespace or the end of the list.                                                        |
 | `content.attribute-quote-unclosed`               | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A quoted attribute value is closed.                                                                                               |
+| `content.attribute-unknown`                      | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An authored construct uses a recognized attribute.                                                                                |
 | `content.attribute-value-quote`                  | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An attribute value that holds braces, commas, quotes or brackets is quoted.                                                       |
 | `content.attribute-value-required`               | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Each attribute key has a value.                                                                                                   |
 | `content.block-attributes-braces`                | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Block attributes use braces.                                                                                                      |
@@ -814,6 +822,7 @@ to the `spoiler` spelling.
 | `content.glyph-slug-required`                    | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A glyph has a slug that names its picture.                                                                                        |
 | `content.heading-attributes-empty`               | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An attribute block that ends a heading states an id, a class or an attribute.                                                     |
 | `content.heading-attributes-invalid`             | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Braces that end a heading hold an attribute block.                                                                                |
+| `content.heading-run-attribute`                  | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A heading's language, encoding or font is stated on a span.                                                                       |
 | `content.html-tag`                               | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A note's prose holds no raw HTML tag, which some surfaces cannot draw.                                                            |
 | `content.icon-attribute-invalid`                 | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An icon's attributes are ones the registry's family supports.                                                                     |
 | `content.icon-obsolete-form`                     | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An icon is written in the current `:icon name:` form.                                                                             |
@@ -888,7 +897,6 @@ to the `spoiler` spelling.
 | `content.scroll-attributes-braces`               | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Scroll attributes use braces.                                                                                                     |
 | `content.scroll-cols`                            | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A scroll column count is a positive whole number.                                                                                 |
 | `content.scroll-empty`                           | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A scroll contains text.                                                                                                           |
-| `content.scroll-id`                              | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A scroll does not declare an ID.                                                                                                  |
 | `content.scroll-rows`                            | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A scroll row count is a positive whole number.                                                                                    |
 | `content.scroll-script-horizontal`               | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A scroll sets a script written in columns.                                                                                        |
 | `content.scroll-unclosed`                        | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A scroll has a closing fence.                                                                                                     |
@@ -1331,15 +1339,17 @@ to the `spoiler` spelling.
 | `metre.beats-invalid`                            | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A declared metre has one or more beats.                                                                                           |
 | `metre.name-charset`                             | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A declared metre's name is lowercase letters, digits and hyphens.                                                                 |
 | `metre.name-duplicate`                           | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A declared metre's name is unique across the package.                                                                             |
+| `migrate.attribute-conflict`                     | `tooling`                                  | no       |                  | A construct supplies only one spelling of each contextual attribute.                                                              |
 | `migrate.spoiler-format`                         | `tooling`                                  | no       |                  | A rewritten note uses the note formatter's layout.                                                                                |
 | `migrate.spoiler-proof`                          | `tooling`                                  | no       |                  | A note the spoiler migration rewrites differs only at the reported tokens and parses to the same marks.                           |
 | `migrate.spoiler-unplaced`                       | `tooling`                                  | no       |                  | Every `secret` spelling in a note sits where the spoiler migration can rewrite it.                                                |
 | `migrate.spoiler-unreadable`                     | `tooling`                                  | no       |                  | A note the spoiler migration reads has front matter that parses.                                                                  |
 | `movement.profiles-invalid`                      | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A note's `data.movementProfiles` lists movement records in the declared shape.                                                    |
-| `name.ref-data-type`                             | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A `.name` span with a `ref=` states no `data-type`.                                                                               |
-| `name.ref-invalid`                               | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A `ref=` value is a note address or a page-local key.                                                                             |
-| `name.ref-placement`                             | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A `ref=` attribute sits on a `.name` span, never on a wikilink.                                                                   |
-| `name.ref-unresolved`                            | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A `ref=` address names a note in the package or its declared dependencies.                                                        |
+| `name.ref-data-type`                             | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A `.name` span's address and type agree.                                                                                          |
+| `name.ref-deprecated`                            | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A `.name` span uses `addr=` for its address.                                                                                      |
+| `name.ref-invalid`                               | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A name address is a note address or a page-local key.                                                                             |
+| `name.ref-placement`                             | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An `addr=` or `ref=` attribute sits on a `.name` span, never on a wikilink.                                                       |
+| `name.ref-unresolved`                            | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A name address names a note in the package or its declared dependencies.                                                          |
 | `names.kind-invalid`                             | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A name span declares a kind that its vocabulary admits.                                                                           |
 | `names.undeclared-form`                          | `lint`                                     | yes      | note             | A name uses the diacritics of a declared form.                                                                                    |
 | `names.unwritten-or-conflicting`                 | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Each name used in prose is written in a note, and every use agrees on its kind.                                                   |

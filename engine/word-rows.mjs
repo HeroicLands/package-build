@@ -95,7 +95,7 @@ const bare = (form) => String(form).replace(/^-+|-+$/g, "");
 
 /**
  * A lookup from a built piece to its gloss, over the words (stems included),
- * affixes and elements of one or more languages.
+ * affixes, elements, roots and register names of one or more languages.
  *
  * For each spelling, languages are given nearest first: a language's own
  * words, then its affixes and elements, then the next language's. A piece
@@ -107,6 +107,7 @@ const bare = (form) => String(form).replace(/^-+|-+$/g, "");
  * declared variants; affixes also match their front-vowel forms. Spelling,
  * including case and accents, is preserved. Matching word classes keep their
  * separate glosses, joined by `; `, with each class inherited independently.
+ * Roots follow those matches, and complete register names follow roots.
  *
  * @param {...object} datas - Each language note's `data`, nearest first.
  * @returns {(piece: string) => string|null} The gloss, or `null` where none resolves.
@@ -115,6 +116,9 @@ export function pieceGlosses(...datas) {
     const exact = new Map();
     const loose = new Map();
     const closingLoose = new Map();
+    const roots = new Map();
+    const looseRoots = new Map();
+    const names = new Map();
     const inherited = inheritedWordEntries(datas.map((data) => data?.words));
     const take = (entries, key = "gloss", alternateKey = "", words = false, elements = false) => {
         for (const entry of Array.isArray(entries) ? entries : []) {
@@ -155,13 +159,34 @@ export function pieceGlosses(...datas) {
         );
         take(data?.affixes, "gloss", "front");
         take(data?.elements, "sense", "variants", false, true);
+        for (const entry of Array.isArray(data?.roots) ? data.roots : []) {
+            if (!isMap(entry) || typeof entry.root !== "string") continue;
+            const gloss = glossText(entry.sense);
+            if (gloss === null) continue;
+            const form = entry.root.normalize("NFC");
+            if (!roots.has(form)) roots.set(form, gloss);
+            if (!looseRoots.has(bare(form))) looseRoots.set(bare(form), gloss);
+        }
+        for (const entry of Array.isArray(data?.register) ? data.register : []) {
+            if (!isMap(entry) || typeof entry.name !== "string") continue;
+            const gloss = glossText(entry.gloss);
+            if (gloss === null) continue;
+            const name = entry.name.normalize("NFC");
+            if (!names.has(name)) names.set(name, gloss);
+        }
     }
     return (piece) => {
         const normalized = piece.normalize("NFC");
         const fallback =
             normalized.startsWith("-") && !normalized.endsWith("-") ? closingLoose : loose;
         const found = exact.get(normalized) ?? fallback.get(bare(normalized));
-        return found?.glosses.join("; ") ?? null;
+        return (
+            found?.glosses.join("; ") ??
+            roots.get(normalized) ??
+            looseRoots.get(bare(normalized)) ??
+            names.get(normalized) ??
+            null
+        );
     };
 }
 

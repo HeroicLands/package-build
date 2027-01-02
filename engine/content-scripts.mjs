@@ -39,6 +39,8 @@ import MarkdownIt from "markdown-it";
 import { assetImageInfoByPathname } from "./art-fields.mjs";
 import { blockTokens } from "./markdown-blocks.mjs";
 
+import { scanAlerts } from "./content-alerts.mjs";
+import { scanFigures } from "./content-figures.mjs";
 import { scanBlocks, BLOCK_CONTAINERS } from "./content-blocks.mjs";
 import { scanVerse, VERTICAL_VERSE_CLASS } from "./content-verse.mjs";
 import { scanSpans } from "./content-spans.mjs";
@@ -148,7 +150,7 @@ const CONFIG = "package-build.config.yaml";
  * language/font defaults and the Roman default encoding.
  *
  * @typedef {object} Run
- * @property {"span"|"block"|"verse"|"scroll"} kind - Which construct.
+ * @property {"span"|"block"|"verse"|"scroll"|"alert"|"caption"} kind - Which construct.
  * @property {string|undefined} lang - The language as written.
  * @property {string|undefined} tag - The BCP 47 tag it resolves to; `undefined`
  *   when it resolves to none.
@@ -289,7 +291,13 @@ function withinOneEdit(a, b) {
 }
 
 /** The word each construct is called in a finding. */
-const CONSTRUCT = Object.freeze({ span: "span", block: "div", verse: "verse div" });
+const CONSTRUCT = Object.freeze({
+    span: "span",
+    block: "div",
+    verse: "verse div",
+    alert: "alert",
+    caption: "caption",
+});
 
 /** Line starts of a source, for offsets to positions. */
 function lineStarts(text) {
@@ -978,53 +986,71 @@ function analyseRuns(source, ctx, syntax) {
                 column: attributeColumns(opening, key)[part],
             });
             const keys = runKeys(block.attributes);
-            if (block.name !== "div") {
-                if (block.classes?.includes(NATIVEFONT_CLASS))
-                    report(
-                        nativeAt({
-                            kind: "block",
-                            line0: first,
-                            where: { line: first + 1, column: 1 },
-                        }),
-                        "`.nativefont` is not an accepted class; select an encoding with `enc=`",
-                        "content.run-nativefont-class",
-                    );
-                for (const key of Object.keys(keys))
-                    report(
-                        at(key, "key"),
-                        `\`${key}=\` is read on a span, a div or a verse div, not on a ${block.name} block`,
-                        "content.run-key-placement",
-                    );
-            } else {
-                divs.set(first, block);
-                if (Object.keys(keys).length || block.classes?.includes(NATIVEFONT_CLASS))
-                    constructs.push({
-                        kind: "block",
-                        keys,
-                        node: block,
-                        line0: first,
-                        last,
-                        at,
-                        where: {
-                            line: first + 1,
-                            column: opening.indexOf(":::") + 1,
-                            start: first,
-                            end: last,
-                        },
-                        own: {
-                            id: block.id ?? "",
-                            classes: block.classes ?? [],
-                            values: Object.entries(block.attributes ?? {}).filter(
+            divs.set(first, block);
+            if (Object.keys(keys).length || block.classes?.includes(NATIVEFONT_CLASS))
+                constructs.push({
+                    kind: "block",
+                    keys,
+                    node: block,
+                    line0: first,
+                    last,
+                    at,
+                    where: {
+                        line: first + 1,
+                        column: opening.indexOf(":::") + 1,
+                        start: first,
+                        end: last,
+                    },
+                    own: {
+                        id: block.id ?? "",
+                        classes: block.classes ?? [],
+                        values: [
+                            ...Object.entries(block.attributes ?? {}).filter(
                                 ([key]) => !RUN_KEYS.includes(key),
                             ),
-                        },
-                    });
-            }
+                            ...(block.title ? [["title", block.title]] : []),
+                        ],
+                    },
+                });
             if (BLOCK_CONTAINERS.includes(block.name))
                 collect(first + 1, lines.slice(first + 1, last).join("\n"));
         }
     };
     collect(0, text);
+
+    for (const [kind, nodes] of [
+        ["alert", scanAlerts(text).blocks],
+        ["caption", scanFigures(text).figures],
+    ]) {
+        for (const node of nodes) {
+            const keys = runKeys(node.attributes);
+            if (!Object.keys(keys).length) continue;
+            const first = kind === "alert" ? node.start : node.line - 1;
+            const last = kind === "alert" ? node.end + 1 : first + 1;
+            constructs.push({
+                kind,
+                keys,
+                node,
+                line0: first,
+                last,
+                at: (key, part) => ({
+                    line: first + 1,
+                    column: attributeColumns(lines[first], key)[part],
+                }),
+                where: { line: first + 1, column: 1, start: first, end: last },
+                own: {
+                    id: node.id ?? "",
+                    classes: node.classes ?? [],
+                    values: [
+                        ...Object.entries(node.attributes).filter(
+                            ([key]) => !RUN_KEYS.includes(key),
+                        ),
+                        ...(kind === "alert" ? [["title", node.title]] : []),
+                    ],
+                },
+            });
+        }
+    }
 
     const poems = new Map();
     for (const poem of scanVerse(text).blocks) {
@@ -1078,7 +1104,7 @@ function analyseRuns(source, ctx, syntax) {
                 end: scroll.end,
             },
             own: {
-                id: "",
+                id: scroll.id ?? "",
                 classes: scroll.classes ?? [],
                 values: Object.entries(scroll.attributes ?? {}).filter(
                     ([key]) => !RUN_KEYS.includes(key),
@@ -1097,6 +1123,8 @@ function analyseRuns(source, ctx, syntax) {
                         construct.kind === "span" &&
                         container.where.start < construct.where.start &&
                         container.where.end >= construct.where.end
+                    : container.kind === "caption" ?
+                        construct.kind === "span" && container.line0 === construct.line0
                     :   container.line0 < construct.line0 && construct.line0 < container.last),
             )
             .sort((a, b) =>
@@ -1644,6 +1672,18 @@ function analyseRuns(source, ctx, syntax) {
             continue;
         }
 
+        if (construct.kind === "caption") {
+            const line = lines[construct.line0];
+            const start = starts[construct.line0] + line.indexOf(construct.node.caption);
+            const end = start + construct.node.caption.length;
+            detail.body = [start, end];
+            detail.holes = holesIn(start, end);
+            plainInline(text.slice(start, end), start, marking, detail, detail.holes);
+            detail.checkRoman = errors.length === before;
+            if (named && detail.checkRoman) detail.checkText = true;
+            continue;
+        }
+
         const first = construct.line0 + 1;
         const last = construct.last;
         // Verse regions retain authored UTF-16 bounds, including the full
@@ -1653,12 +1693,39 @@ function analyseRuns(source, ctx, syntax) {
             construct.kind === "verse" ? construct.node.bodyStart : (starts[first] ?? text.length);
         const to =
             construct.kind === "verse" ? construct.node.bodyEnd
-            : last > first ? starts[last] - 1
+            : last > first ? (starts[last] ?? text.length + 1) - 1
             : from;
         detail.body = [from, to];
         detail.holes = holesIn(from, to);
 
-        if (construct.kind === "block") {
+        if (construct.kind === "alert") {
+            for (const child of active.filter(
+                (entry) =>
+                    entry.kind !== "span" && entry.line0 > construct.line0 && entry.line0 < last,
+            )) {
+                const after =
+                    child.kind === "alert" || child.kind === "caption" ?
+                        child.last
+                    :   child.last + 1;
+                detail.holes.set(starts[child.line0], starts[after] ?? text.length);
+            }
+            for (let line = first; line < last; line++) {
+                let prefix = 0;
+                for (let level = 0; level < construct.node.depth; level++) {
+                    const quote = /^ {0,3}>[ \t]?/.exec(lines[line].slice(prefix));
+                    if (quote) prefix += quote[0].length;
+                }
+                const start = starts[line];
+                if (prefix) detail.holes.set(start, start + prefix);
+                plainInline(
+                    lines[line].slice(prefix),
+                    start + prefix,
+                    marking,
+                    detail,
+                    detail.holes,
+                );
+            }
+        } else if (construct.kind === "block") {
             const body = lines.slice(first, last);
             const said = (line, what) =>
                 report(

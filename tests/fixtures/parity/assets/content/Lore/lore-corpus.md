@@ -121,7 +121,7 @@ The original reply is [thirun sorima/..mamu anthrasos.]{.verse lang=vyl enc=vyls
 const lantern = "lit";
 ```
 
-:@ A worked example. {#fig-example type=example}
+:@ A worked example. {#fig-example kind=example}
 
 An example paragraph for the numbered example.
 
@@ -147,7 +147,7 @@ The watch has gone to sea,
 The lantern marks the shore.
 :::
 
-:@ A caption on a quoted passage. {#fig-prose type=prose}
+:@ A caption on a quoted passage. {#fig-prose kind=prose}
 
 A passage the caption describes.
 
@@ -157,7 +157,7 @@ An image directive sits on its own line:
 
 # Signs {#signs}
 
-The name [Ra]{.glyph slug=ra size=inline} is written with one sign, [the sun god]{.glyph slug=ra frame=tablet} sits in a frame, and [the sun]{.glyph slug=ra size=block} stands alone.
+The name [Ra]{.glyph slug=ra display=inline} is written with one sign, [the sun god]{.glyph slug=ra frame=tablet display=inline} sits in a frame, and [the sun]{.glyph slug=ra display=block} stands alone.
 
 A seal stands in the middle of a sentence, [Ta Kheperu]{.cartouche slug=takheperu caption="The Land of Kheper"}, and the line goes on.
 

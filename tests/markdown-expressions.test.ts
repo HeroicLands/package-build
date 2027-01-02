@@ -240,3 +240,18 @@ it("references unnumbered captions by title or full text", () => {
         "unnumbered",
     );
 });
+
+it("accepts show and the form compatibility spelling for caption references", () => {
+    const figures = { get: () => ({ label: "Figure 1", caption: "A caption", hasCaption: true }) };
+    for (const key of ["show", "form"]) {
+        const result = renderMarkdownExpressions(`{{ref "#a" ${key}="title"}}`, { figures });
+        expect(result.findings).toEqual([]);
+        expect(result.markdown).toBe("[A caption](#a)");
+    }
+    expect(
+        renderMarkdownExpressions('{{ref "#a" show="title" form="full"}}', { figures }).findings,
+    ).toHaveLength(1);
+    expect(
+        renderMarkdownExpressions('{{ref "#a" show="title" field="name"}}', { figures }).findings,
+    ).toHaveLength(1);
+});

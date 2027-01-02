@@ -21,6 +21,10 @@ export const TOOLING_CHECK_RULES = ownedBy(
                 "The format specification and the field declarations map a shared source to the same target.",
         },
         {
+            code: "migrate.attribute-conflict",
+            description: "A construct supplies only one spelling of each contextual attribute.",
+        },
+        {
             code: "migrate.spoiler-format",
             description: "A rewritten note uses the note formatter's layout.",
         },

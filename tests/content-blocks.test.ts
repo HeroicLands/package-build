@@ -9,6 +9,17 @@ import { BLOCK_NAMES, scanBlocks, renderBlocks } from "../engine/content-blocks.
 import { renderFoundryMarkdown } from "../engine/helpers.mjs";
 import { markdownToTypst } from "../engine/pdf-render.mjs";
 describe("secret blocks and general divs", () => {
+    it("uses the same spoiler disclosure for named and class fences", () => {
+        for (const prefix of [":::secret", ":::spoiler", "::: {.secret}", "::: {.spoiler}"]) {
+            const source = `${prefix}\nHidden clue.\n:::`;
+            const block = scanBlocks(source);
+            expect(block.errors).toEqual([]);
+            expect(block.blocks[0].name).toBe("secret");
+            expect(renderBlocks(source, "web").markdown).toContain('<details class="secret"');
+            expect(renderBlocks(source, "foundry").markdown).toContain('<section class="secret"');
+            expect(markdownToTypst(source)).toContain('fill: rgb("#f2eefb")');
+        }
+    });
     it("keeps secret as the named prose block alongside opaque verse", () => {
         expect(BLOCK_NAMES).toEqual({ secret: "Secret" });
         expect(scanBlocks(":::verse\nBody\n:::").errors).toEqual([]);
@@ -38,14 +49,13 @@ describe("secret blocks and general divs", () => {
                 .markdown,
         ).not.toContain("<script>");
     });
-    it("renders arbitrary div attributes without title headers or inline styles", () => {
+    it("renders a div title as a visible label on each surface", () => {
         const result = renderBlocks('::: {#group .wide title="A title" lang=en}\nBody\n:::', "web");
         expect(result.errors).toEqual([]);
-        expect(result.markdown).toContain(
-            '<div class="wide" id="group" title="A title" lang="en">',
-        );
-        expect(result.markdown).not.toContain("<summary");
+        expect(result.markdown).toContain('<div class="wide" id="group" lang="en">');
+        expect(result.markdown).toContain('<header class="block-title">A title</header>');
         expect(result.markdown).not.toContain("style=");
+        expect(markdownToTypst('::: {title="A title"}\nBody\n:::')).toContain("#strong[A title]");
     });
     it("refuses event handlers and keys reserved for identifier and classes", () => {
         for (const prefix of [":::secret", ":::"]) {

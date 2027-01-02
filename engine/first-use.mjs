@@ -12,8 +12,8 @@
  * The key of a use is, in order:
  *
  * 1. a name wikilink's address (`[[being-tomr|Tom]]{.name}`);
- * 2. a `.name` span's `ref`: an address (`ref=being-tomr`) or a page-local key
- *    (`ref="#jane"`);
+ * 2. a `.name` span's `addr`: an address (`addr=being-tomr`) or a page-local key
+ *    (`addr="#jane"`);
  * 3. otherwise the span's label, case folded, with its `lang` (`en` when it
  *    states none).
  *
@@ -649,7 +649,7 @@ export function createFirstUseChecker({
             add(
                 span.start,
                 "unlinked-name",
-                `“${span.label}” names “${entry.full}”; use a link to “${destinations}”, or tie it with ref=`,
+                `“${span.label}” names “${entry.full}”; use a link to “${destinations}”, or tie it with addr=`,
             );
         }
         const lineStarts = [0];

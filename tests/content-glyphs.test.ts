@@ -16,6 +16,17 @@ import { glyphProblems, cartoucheProblems, typstLength } from "../engine/content
 const resolveSrc = (src: string) => `https://cdn.example.org/pkg/${src}`;
 
 describe("glyph spans", () => {
+    it("reads display and the size compatibility spelling on every surface", () => {
+        for (const key of ["display", "size"]) {
+            const source = `[Ra]{.glyph slug=ra ${key}=block}`;
+            expect(scanSpans(source).errors).toEqual([]);
+            expect(renderSymbolSpans(source)).toContain("glyph-block");
+            const typst = markdownToTypst(source, {
+                images: new Map([["icons/ra.svg", "assets/icons/ra.svg"]]),
+            });
+            expect(typst).toContain("#align(center");
+        }
+    });
     it("reads slug, frame and size", () => {
         expect(glyphProblems({ id: "", classes: ["glyph"], values: { slug: "ra" } })).toEqual([]);
         expect(

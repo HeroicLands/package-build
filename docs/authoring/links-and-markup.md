@@ -85,31 +85,19 @@ takes only the bare type. An invalid supplied value is an error at the
 attribute. Site and Foundry spans retain the classes and attribute values;
 the attribute adds no book presentation.
 
-A `ref` ties each spelling of a person, place or thing to the one note that
-describes it, without linking it. The address implies the type, so `data-type`
-is only for a name with no note:
+An `addr` ties each spelling of a person, place or thing to one note without linking it:
 
 ```markdown
-[Tom Rodriguez]{.name ref=being-tomr} met [Tom]{.name ref=being-tomr} again.
-[Tom]{.name ref=sohl-note-being-tomr}
+[Tom Rodriguez]{.name addr=being-tomr} met [Tom]{.name addr=tomr data-type="being"} again.
 ```
 
-The value is a note address: this package's (`being-tomr`) or a declared
-dependency's, written with its package prefix (`sohl-note-being-tomr`). A
-`ref` is not a link, so the span stays plain text and the page links the note
-once, with a wikilink, wherever the author chooses. A `ref` span names the note
-however it is spelled, so it draws no warning to link the name, and it shares
-the note's key for the [first-use bold](#the-first-use-is-bold).
-A `ref` that resolves to no note is an error at its value. `data-type` beside
-`ref` is an error at `data-type`, and `ref` on a span without `.name` is an
-error at `ref`. A wikilink never takes `ref`, because its address is its ref.
-Use `#id` for the HTML anchor only; it is never a ref.
+Without `data-type`, `addr` is a full note address, including a package prefix for a dependency. With `data-type`, it is only the shortcode. A matching note must have the stated type and subtype; a missing note produces a warning. A wikilink is a link and takes neither `addr` nor `ref`. The `ref` spelling remains accepted with a deprecation warning. `package-build content migrate attributes` rewrites that key to `addr` without changing its value. The span stays plain text and draws no link-this-name warning. It shares the note's key for [first-use bold](#the-first-use-is-bold). An `addr` on a span without `.name` is an error. A span's `#id` is its HTML anchor, never its name address.
 
 A subject with no note takes a page-local key instead, written with a leading
 `#` and quoted when it stands alone as a value:
 
 ```markdown
-[Jane Doe]{.name ref="#jane"} arrives. [Miss Gorgeous]{.name ref="#jane"} is Jane.
+[Jane Doe]{.name addr="#jane"} arrives. [Miss Gorgeous]{.name addr="#jane"} is Jane.
 ```
 
 The key ties _Jane Doe_ and _Miss Gorgeous_ to one person within the page. It
@@ -126,7 +114,7 @@ by the first or last word of its full name. A place or language can omit a
 trailing generic word such as _Region_, _City_ or _Language_.
 
 Lint warns with `names.undeclared-form` when an identifiable name differs
-from a declared form in its diacritics. A link or `ref` identifies the
+from a declared form in its diacritics. A link or `addr` identifies the
 owning note. Unlinked text needs a unique match. The warning shows the
 declaration and the spelling to use. Code, verse, `lang=` and `enc=`
 runs, secret titles and the lexicon registers of a language note, such as
@@ -141,19 +129,19 @@ plain text. Bold an author writes is the author's choice.
 Each use of a name is counted under a key:
 
 - a name wikilink, `[[place-harbor|the harbor]]{.name}`, under its address;
-- a `.name` span with a `ref`, under the `ref`, whether an address or a
+- a `.name` span with an `addr`, under the `addr`, whether an address or a
   page-local `#key`;
 - any other `.name` span under its label, ignoring case, and its `lang`, which
   is `en` when the span states none.
 
 Every spelling of one address is one key, so `[[place-arden|the vale]]{.name}`
-and `[Vale]{.name ref=place-arden}` are one name. A `ref` is how a full name,
+and `[Vale]{.name addr=place-arden}` are one name. A `addr` is how a full name,
 a short name and a nickname become one name:
 
 ```markdown
-[Jane Doe]{.name ref="#jane"} keeps the ferry to [[place-harbor|the harbor]]{.name}.
-[Jane]{.name ref="#jane"} rows it alone, and the river folk call her
-[Miss Gorgeous]{.name ref="#jane"}. [Old Tam]{.name} mends the nets at
+[Jane Doe]{.name addr="#jane"} keeps the ferry to [[place-harbor|the harbor]]{.name}.
+[Jane]{.name addr="#jane"} rows it alone, and the river folk call her
+[Miss Gorgeous]{.name addr="#jane"}. [Old Tam]{.name} mends the nets at
 [[place-harbor|the harbor]]{.name}, and [old tam]{.name} sells them.
 ```
 
@@ -182,7 +170,7 @@ label such as `**Strength**:` draws no warning, whatever names the index holds.
 ### What lint reports
 
 `package-build lint` warns when an indexed name or listed form uses a `.name`
-span with no `ref`, which a link or a `ref` ties to its note. A `.name` span
+span with no `addr`, which a link or an `addr` ties to its note. A `.name` span
 with a `data-type` is compared only with notes of that type (and subtype, when
 it names one), so a lineage that shares its name with a place note is marked
 `[Theinuvael]{.name data-type="affiliation/lineage"}` and draws no warning to
@@ -276,7 +264,7 @@ secret block or fenced div is a finding at the marker's line and column.
 Write a caption on its own line **before** the item it describes, with a blank line before and after the caption. `:` produces an unnumbered caption; `:@` produces a numbered caption. One or more spaces separate the marker from its text. An optional attribute block at the end accepts an identifier, classes and named attributes:
 
 ```markdown
-:@ Regional trade routes {#trade .border type=table}
+:@ Regional trade routes {#trade .border kind=table}
 
 | Route | Days |
 | ----- | ---- |
@@ -298,13 +286,13 @@ The caption attaches to exactly the next supported block:
 | Any other code fence                 | `code`        | Code           |
 | Paragraph, quote block or fenced div | `prose`       | Prose          |
 
-The optional `type` attribute overrides inference and accepts `figure`, `table`, `verse`, `code`, `prose`, and `example`. `type=example` uses **Example 1**, **Example 2**, and so on. It does not allow an unsupported target. A heading, list, thematic break, another caption or end of document after a caption is an error. Caption markers without separating spaces or caption text are errors too.
+The optional `kind` attribute overrides inference and accepts `figure`, `table`, `verse`, `code`, `prose`, and `example`. `kind=example` uses **Example 1**, **Example 2**, and so on. The `type` spelling is also accepted. A caption takes one spelling. It does not allow an unsupported target. A heading, list, thematic break, another caption or end of document after a caption is an error. Caption markers without separating spaces or caption text are errors too.
 
 Identifiers are optional and must be unique within the note. Classes are unrestricted; `.border` uses the shared border style, while other classes can be styled by the medium. On a captioned table or SQL fence, `.full-width` sets the table across the page in a PDF book instead of in one column (`: Regional trade routes {.full-width}`); the other surfaces ignore it. Named attributes use `key=value`, with quoted values for text containing spaces. Use `#id` and `.class` rather than `id=` and `class=`; event-handler attributes are refused.
 
 Each numbered type has its own counter. Websites and Foundry number within a note; books number across their reading order. Unnumbered captions neither display nor consume a number. A picture whose asset declares the `map` role counts as a **Map** when no type is specified, and a reference to it reads **Map 1** on every surface: in the note's own page, in a journal, and from another note's page. The editor preview knows the role when it has the package's content index; without one it numbers the picture a **Figure**.
 
-`{{ref "#trade"}}` displays the numbered label as a link. `form="full"` includes caption text and `form="title"` displays the caption alone. Use title form for an unnumbered caption. Cross-note references can name the note address before the anchor, such as `{{ref "place-harbor#trade"}}`; the displayed number belongs to the target on the surface rendering it. Links inside caption text contribute their visible text to references, so the reference does not contain a nested link.
+`{{ref "#trade"}}` displays the numbered label as a link. `show="full"` includes caption text and `show="title"` displays the caption alone. Use title form for an unnumbered caption. `form` is also accepted as a spelling of `show`. Cross-note references can name the note address before the anchor, such as `{{ref "place-harbor#trade"}}`; the displayed number belongs to the target on the surface rendering it. Links inside caption text contribute their visible text to references, so the reference does not contain a nested link.
 
 Foundry gives a captioned item a JournalEntryPage holding the item alone, named for its number or, unnumbered, for the caption's visible text — links and emphasis reduced to the words a reader sees. A solitary image with a plain caption can use an image page; captions with inline markup and other items use text pages. The body after the item resumes on a continuation page carrying the interrupted section's name, level and classes, with its title hidden; nothing is emitted when the next page begins straight after the item. On the website and in the book the item stays in the flow of the surrounding page.
 
@@ -326,7 +314,7 @@ A second paragraph belongs to the same div.
 :::
 ```
 
-An attribute-bearing opener allows a nested div to be distinguished from the bare closer. Divs carry no automatic title or number; style their classes for the medium. Use a leading caption to caption the entire div. The same attribute grammar is available on named blocks; identifiers, classes and named attributes belong to the entire section. Headings that would start a Foundry journal page cannot split a fenced section.
+An attribute-bearing opener allows a nested div to be distinguished from the bare closer. A div displays an optional `title` above its body and carries no automatic title or number; style its classes for the medium. Use a leading caption to caption the entire div. The same attribute grammar is available on named blocks; identifiers, classes and named attributes belong to the entire section. Headings that would start a Foundry journal page cannot split a fenced section.
 
 ### Inline spans
 
@@ -344,6 +332,8 @@ sentence. It renders an anchor with no text on the website, in the Foundry
 journal and in the book.
 
 Inline Markdown remains active inside the span. Bracket spans have lower priority than URL links, image links, reference links, footnotes and wikilinks. A bracketed form immediately preceded by `!`, followed by `(` or another `[`, or beginning with `[[` is not a span, even when the link is unresolved. Ordinary links retain their existing syntax. Escape a bracket when it should be literal, or put examples inside a code span or fence. A span identifier addresses that point in the note; it does not start a journal page.
+
+Unknown attributes on spans, wikilinks, headings, captions, alerts and div fences produce a warning with a suggested spelling when one is close. Classes remain open. A heading puts `lang`, `enc` or `font` on a span inside its text, as in `## [Title]{lang=en}`, rather than on the heading itself.
 
 ### Inline spoilers
 
@@ -418,6 +408,8 @@ Use `#id`, `.class` and named attributes in the shared braced grammar. The marke
 ### Secret blocks
 
 `:::spoiler` sets GM material apart. Its optional attributes accept an identifier, classes and named attributes. `title` supplies its heading; without a title the heading is **Secret**:
+
+The class form `::: {.spoiler}` creates the same disclosure. A spoiler fence may use `lang`, `enc` and `font` for its body.
 
 ```markdown
 :::spoiler {#harbor-secret title="For the GM"}
@@ -2341,7 +2333,7 @@ are checked across the lineage before ignoring joining hyphens. A closing ending
 such as `-a` cannot match a link element such as `-a-` through this fallback;
 other eligible words, affixes and elements can match. Case and accents are preserved.
 A piece matching several word classes shows their glosses together, with each
-class inherited from its nearest declaration.
+class inherited from its nearest declaration. Roots supply their senses after those matches; complete register names supply their declared glosses after roots.
 
 A glossary entry may give its own sort key or respelling. A reference to a
 rank or office inherits its descriptions and admits a title of one word; its
@@ -2418,9 +2410,9 @@ The label between the brackets is the picture's text alternative, read aloud by 
 | --------- | ------------------- | ---------- | ------------------------------------------------------------------------------------------------------------- |
 | `slug`    | the SVG's basename  | required   | Names the file `icons/<slug>.svg`.                                                                            |
 | `frame`   | `tablet`            | none       | Sets the glyph inside a limestone rectangular frame, so rows of different intrinsic width line up in a table. |
-| `size`    | `inline` or `block` | 1.8em tall | `inline` is small and flows with the text. `block` centers the glyph as a standalone line.                    |
+| `display` | `inline` or `block` | 1.8em tall | `inline` is small and flows with the text. `block` centers the glyph as a standalone line.                    |
 
-A glyph takes no `#id`, no other class and no other attribute. Write the alternative text as the label; an `alt=` attribute is refused, as is any attribute the glyph does not take. A glyph with a finding is drawn as an ordinary span, and the finding names the line and column of the span.
+A glyph also accepts `size` as a spelling of `display`; use one spelling. A glyph takes no `#id`, no other class and no other attribute. Write the alternative text as the label; an `alt=` attribute is refused, as is any attribute the glyph does not take. A glyph with a finding is drawn as an ordinary span, and the finding names the line and column of the span.
 
 This is a separate construct from the `:icon name:` font glyphs of the [icon guide](../guides/icons.md), which every surface renders from the package's declared `icons` registry.
 
@@ -2480,7 +2472,7 @@ There are {{words (sql "SELECT COUNT(*) FROM notes WHERE type = 'being'")}} bein
 | `digits`     | `number`                                                                                               | The number as a grouped numeral — `1200` becomes 1,200, and a fractional part is kept.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `sql`        | `"query"`                                                                                              | The single value a query returns, for use inside a sentence. The query is a quoted string, the same SQL a table fence takes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `dateformat` | `[calendar] date ["format"]`                                                                           | A date written in a calendar. The calendar is an Address or its shortcode; left out, it is the note's own calendar — its `data.calendar`, else its culture's, else for a place its parents', else the configured `defaultCalendar` — and a note with none prints a day as a plain year and day, such as `day 120 of 709`. The date is the value a note carries, and the optional last argument names an output pattern; left out, the calendar's `display` format prints the date when it declares one, else its `std` format.                                                                                                                                                                                                                                                                                           |
-| `ref`        | `address [form="number"\|"full"\|"title"] \| address field="when"\|"until"\|"kind"\|"summary"\|"name"` | A link to a captioned item, by its anchor — `"#thorn"` on this note, `"note-address#thorn"` on another. `form` is `number` (the default, and admitted explicitly), rendering "Figure 13"; `full`, the number and the caption; or `title`, the caption alone. Always renders as a link to the figure, and a link inside the caption contributes only its label text. The number rendered is the one the figure carries on the surface doing the rendering, whichever note names it. With `field` in place of `form`, the address names an event — `"place-ironfells#sack"`, `"#sack"` on this note, or `"lore-founding"` for a note holding one event — and the reference prints that event's `when`, `until`, `kind`, `summary` or `name` as plain text, never a link; a date prints as the note format prints any date. |
+| `ref`        | `address [show="number"\|"full"\|"title"] \| address field="when"\|"until"\|"kind"\|"summary"\|"name"` | A link to a captioned item, by its anchor — `"#thorn"` on this note, `"note-address#thorn"` on another. `show` is `number` (the default, and admitted explicitly), rendering "Figure 13"; `full`, the number and the caption; or `title`, the caption alone. Always renders as a link to the figure, and a link inside the caption contributes only its label text. The number rendered is the one the figure carries on the surface doing the rendering, whichever note names it. With `field` in place of `show`, the address names an event — `"place-ironfells#sack"`, `"#sack"` on this note, or `"lore-founding"` for a note holding one event — and the reference prints that event's `when`, `until`, `kind`, `summary` or `name` as plain text, never a link; a date prints as the note format prints any date. |
 
 <!-- expression-helpers:end -->
 
