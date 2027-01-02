@@ -863,11 +863,8 @@ export class BasePackCompiler {
             ...markupAnchorFindings(body, syntax),
         ]) {
             findings.push({
-                message: secretError.message,
+                ...secretError,
                 ...inFile(secretError),
-                ...(secretError.rule ? { rule: secretError.rule } : {}),
-                ...(secretError.severity ? { severity: secretError.severity } : {}),
-                ...(secretError.address ? { address: secretError.address } : {}),
             });
         }
         // A heading's attribute block, and a `.secret` written where no surface

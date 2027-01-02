@@ -72,7 +72,7 @@ const being = (
 const realm = () => ({
     "Crown.md": crown,
     "Aldwyn.md": being("aldwyn", "Aldwyn", { rank: 1, office: "King" }),
-    "Mara.md": being("mara", "Mara", { rank: 1, office: "Spymaster", secret: true }),
+    "Mara.md": being("mara", "Mara", { rank: 1, office: "Spymaster", spoiler: true }),
 });
 
 function withTree<T>(files: Record<string, string>, run: (root: string) => T): T {
@@ -94,11 +94,11 @@ describe("a secret affiliation", () => {
     });
 
     it("is accepted as a boolean and refused as anything else", () => {
-        const subject = (secret: unknown) => ({
+        const subject = (spoiler: unknown) => ({
             fm: {
                 type: "being",
                 shortcode: "subject",
-                data: { affiliations: { "affiliation-crown": { rank: 1, secret } } },
+                data: { affiliations: { "affiliation-crown": { rank: 1, spoiler } } },
             },
             file: "subject.md",
             raw: "---\nshortcode: subject\ntype: being\ndata:\n  affiliations:\n    affiliation-crown: {}\n---",
@@ -111,7 +111,7 @@ describe("a secret affiliation", () => {
     it("is dropped from the public projection and kept in the full one", () => {
         const fm = {
             type: "being",
-            data: { affiliations: { crown: { rank: 1, secret: true }, wardens: { rank: 1 } } },
+            data: { affiliations: { crown: { rank: 1, spoiler: true }, wardens: { rank: 1 } } },
         };
         expect(Object.keys(projectPopulationFrontmatter(fm, "public").data.affiliations)).toEqual([
             "wardens",
@@ -129,7 +129,7 @@ describe("a secret affiliation", () => {
                 shortcode: "subject",
                 data: {
                     affiliations: {
-                        "affiliation-crown": { rank: 1, secret: true },
+                        "affiliation-crown": { rank: 1, spoiler: true },
                         "affiliation-wardens": { rank: 1 },
                     },
                 },
@@ -145,7 +145,7 @@ describe("a secret affiliation", () => {
         const fm = {
             type: "being",
             name: { full: "Mara" },
-            data: { affiliations: { crown: { rank: 1, secret: true } } },
+            data: { affiliations: { crown: { rank: 1, spoiler: true } } },
         };
         const sections = (audience: string) =>
             noteInfobox(fm, { audience }).sections.map((entry: { id: string }) => entry.id);
@@ -199,7 +199,7 @@ describe("a secret affiliation", () => {
                 type: "being",
                 shortcode: "subject",
                 data: {
-                    affiliations: { "affiliation-crown": { rank: 1, secret: true } },
+                    affiliations: { "affiliation-crown": { rank: 1, spoiler: true } },
                     socialTies: ties,
                 },
             },
@@ -300,7 +300,7 @@ describe("a public mention of a secret affiliation is refused", () => {
                 vocabulary: NOTE_VOCABULARY,
             }).findings.filter((f) => /spoiler: true/.test(f.message)),
         );
-    const secret = { rank: 1, secret: true };
+    const secret = { rank: 1, spoiler: true };
 
     it("names none for a being that states the membership once", () =>
         expect(lint({ "Crown.md": crown, "Mara.md": being("mara", "Mara", secret) })).toEqual([]));

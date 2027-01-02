@@ -130,7 +130,7 @@ it(
         const input = sessionFixture();
         fs.writeFileSync(
             path.join(input.config.paths.content, "MissingGovernment.md"),
-            "---\ntype: place\nsubType: region\nshortcode: missinggovernment\nname: {full: Missing Government}\ndata:\n  government: {ref: affiliation-absent, secret: true}\n---\n\nA place.\n",
+            "---\ntype: place\nsubType: region\nshortcode: missinggovernment\nname: {full: Missing Government}\ndata:\n  government: {ref: affiliation-absent, spoiler: true}\n---\n\nA place.\n",
         );
         try {
             const result = spawnSync(
@@ -180,7 +180,11 @@ describe("inline name references in the complete build", () => {
                 );
                 const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
                 expect(result.status, output).toBe(status);
-                expect(output).toContain(`${severity}: ref "${target}"`);
+                expect(output).toContain(
+                    status === 0 ?
+                        `${severity}: ref "${target}"`
+                    :   `${severity}: ref= must be a full note address`,
+                );
                 expect(output).toContain(`[${rule}]`);
                 if (status === 0) {
                     expect(
