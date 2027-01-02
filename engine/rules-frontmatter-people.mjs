@@ -26,7 +26,7 @@ export const FRONTMATTER_PEOPLE_DIAGNOSTIC_RULES = ownedBy(PIPELINE_STAGES, [
         description: "A social tie names a being or affiliation.",
     },
     {
-        code: "frontmatter.social-tie-secret-membership",
+        code: "frontmatter.social-tie-spoiler-membership",
         waivable: false,
         description:
             "A social tie in the spoiler-free view does not reveal a membership marked as a spoiler.",

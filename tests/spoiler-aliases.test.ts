@@ -46,14 +46,15 @@ import { prepareTreeSqlTables } from "../engine/sql-tables.mjs";
 import { parseWikilink } from "../engine/wikilink-syntax.mjs";
 
 describe("the spoiler class", () => {
-    it("reads as .secret in the shared attribute grammar", () => {
-        expect(parseExtensionAttributes(".spoiler").classes).toEqual(["secret"]);
-        expect(parseExtensionAttributes("#a .wide .spoiler").classes).toEqual(["wide", "secret"]);
+    it("reads as .spoiler in the shared attribute grammar", () => {
+        expect(parseExtensionAttributes(".spoiler").classes).toEqual(["spoiler"]);
+        expect(parseExtensionAttributes(".secret").classes).toEqual(["spoiler"]);
+        expect(parseExtensionAttributes("#a .wide .spoiler").classes).toEqual(["wide", "spoiler"]);
     });
 
     it("is a duplicate beside .secret", () => {
         const parsed = parseExtensionAttributes(".secret .spoiler");
-        expect(parsed.classes).toEqual(["secret"]);
+        expect(parsed.classes).toEqual(["spoiler"]);
         expect(parsed.problems).toEqual([
             "classes .secret and .spoiler are two spellings of one class",
         ]);
@@ -62,17 +63,17 @@ describe("the spoiler class", () => {
         ]);
     });
 
-    it("reads as .secret on a heading", () => {
+    it("reads as .spoiler on a heading", () => {
         expect(splitHeadingAttributes("The Cellar {#cellar .spoiler}")).toEqual(
             splitHeadingAttributes("The Cellar {#cellar .secret}"),
         );
     });
 
-    it("reads as .secret on a link", () => {
+    it("reads as .spoiler on a link", () => {
         expect(
             parseWikilink("place-harbor|the harbor", "[[place-harbor|the harbor]]{.spoiler}")
                 .attributes?.classes,
-        ).toEqual(["secret"]);
+        ).toEqual(["spoiler"]);
     });
 });
 
@@ -81,17 +82,17 @@ describe("the spoiler block", () => {
         const spoiler = scanBlocks(':::spoiler\nA.\n:::\n\n:::spoiler {title="T"}\nB.\n:::\n');
         const secret = scanBlocks(':::secret\nA.\n:::\n\n:::secret {title="T"}\nB.\n:::\n');
         expect(spoiler).toEqual(secret);
-        expect(spoiler.blocks.map((block) => block.name)).toEqual(["secret", "secret"]);
+        expect(spoiler.blocks.map((block) => block.name)).toEqual(["spoiler", "spoiler"]);
     });
 
-    it("reads the div class .spoiler as .secret", () => {
+    it("reads both div class spellings alike", () => {
         expect(scanBlocks("::: {.spoiler}\nA.\n:::\n")).toEqual(
             scanBlocks("::: {.secret}\nA.\n:::\n"),
         );
     });
 
     it("reports an unclosed spoiler block as an unsafe secret", () => {
-        expect(scanBlocks(":::spoiler\nA.\n").unsafeSecrets).toEqual([{ line: 1, column: 1 }]);
+        expect(scanBlocks(":::secret\nA.\n").unsafeSpoilers).toEqual([{ line: 1, column: 1 }]);
     });
 });
 
@@ -132,7 +133,13 @@ describe.each(Object.keys(BODIES))("the %s construct in either spelling", (id) =
 });
 
 describe("the spoiler key", () => {
-    it("reads as secret in a reference, a standing and a home", () => {
+    it("normalizes legacy flags without changing unrelated secret keys", () => {
+        const input = { data: { seat: { ref: "p", secret: true }, notes: { secret: "fact" } } };
+        expect(normalizeSpoilerFrontmatter(input)).toEqual({
+            data: { seat: { ref: "p", spoiler: true }, notes: { secret: "fact" } },
+        });
+    });
+    it("reads as spoiler in a reference, a standing and a home", () => {
         expect(
             normalizeSpoilerFrontmatter({
                 type: "place",
@@ -145,9 +152,9 @@ describe("the spoiler key", () => {
         ).toEqual({
             type: "place",
             data: {
-                government: { ref: "affiliation-x", secret: true },
-                affiliations: { guild: { rank: 1, secret: true, office: "Clerk" } },
-                homes: [{ secret: true, ref: "place-y" }],
+                government: { ref: "affiliation-x", spoiler: true },
+                affiliations: { guild: { rank: 1, spoiler: true, office: "Clerk" } },
+                homes: [{ spoiler: true, ref: "place-y" }],
             },
         });
     });
@@ -157,12 +164,12 @@ describe("the spoiler key", () => {
             data: { seat: { spoiler: true, ref: "p" } },
         });
         expect(JSON.stringify(spoiler)).toBe(
-            JSON.stringify({ data: { seat: { secret: true, ref: "p" } } }),
+            JSON.stringify({ data: { seat: { spoiler: true, ref: "p" } } }),
         );
     });
 
-    it("returns frontmatter without a spoiler spelling unchanged", () => {
-        const fm = { type: "lore", tags: ["gm"], data: { seat: { ref: "p", secret: true } } };
+    it("returns frontmatter without a legacy spelling unchanged", () => {
+        const fm = { type: "lore", tags: ["gm"], data: { seat: { ref: "p", spoiler: true } } };
         expect(normalizeSpoilerFrontmatter(fm)).toBe(fm);
     });
 
@@ -185,12 +192,12 @@ describe("the spoiler key", () => {
     };
 
     it.each(SPOILER_FLAG_PATHS.map((flagPath) => [flagPath.join(".")]))(
-        "reads as secret at %s",
+        "reads as spoiler at %s",
         (written) => {
             const flagPath = written.split(".");
             expect(
                 normalizeSpoilerFrontmatter(atPath(flagPath, { ref: "p", spoiler: true })),
-            ).toEqual(atPath(flagPath, { ref: "p", secret: true }));
+            ).toEqual(atPath(flagPath, { ref: "p", spoiler: true }));
             expect(
                 spoilerKeyConflicts(atPath(flagPath, { ref: "p", secret: false, spoiler: true })),
             ).toHaveLength(1);
@@ -214,14 +221,14 @@ describe("the spoiler key", () => {
         ]);
     });
 
-    it("reads as secret in a common skill of an item entry's system data", () => {
+    it("reads as spoiler in a common skill of an item entry's system data", () => {
         const skill = (flag: object) => ({
             sohl: {
                 items: [{ key: "k", system: { commonSkills: [{ ref: "skill-x", ...flag }] } }],
             },
         });
         expect(normalizeSpoilerFrontmatter(skill({ spoiler: true }))).toEqual(
-            skill({ secret: true }),
+            skill({ spoiler: true }),
         );
         expect(spoilerKeyConflicts(skill({ secret: false, spoiler: true }))).toEqual([
             ["sohl", "items", 0, "system", "commonSkills", 0],
@@ -249,14 +256,14 @@ describe("the spoiler key", () => {
                 data: { seat: { ref: "p", secret: true, spoiler: true } },
             }),
         ).toEqual({
-            data: { seat: { ref: "p", secret: true } },
+            data: { seat: { ref: "p", spoiler: true } },
         });
         expect(
             normalizeSpoilerFrontmatter({
                 data: { seat: { ref: "p", secret: false, spoiler: true } },
             }),
         ).toEqual({
-            data: { seat: { ref: "p", secret: true } },
+            data: { seat: { ref: "p", spoiler: true } },
         });
     });
 

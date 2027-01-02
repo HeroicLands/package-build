@@ -4488,9 +4488,9 @@ Attributes follow the marker and apply to the alert:
 
 Use `#id`, `.class` and named attributes in the shared braced grammar. The marker determines the default label, icon and color. An authored `title` replaces the default **Note**, **Tip**, **Important** or **Warning** heading while preserving the alert type’s icon and color. Event-handler attributes, malformed attributes, a marker that is not one of `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]` or `[!WARNING]` in capitals (including `[!]`), and empty alert bodies are errors. Ordinary blockquotes and alert examples inside literal code remain unchanged. A leading caption can describe an alert as a quote block, normally with the `prose` type or an explicit `example` type.
 
-##### Secret blocks
+##### Spoiler blocks {#secret-blocks}
 
-`:::spoiler` sets GM material apart. Its optional attributes accept an identifier, classes and named attributes. `title` supplies its heading; without a title the heading is **Secret**:
+`:::spoiler` sets GM material apart. Its optional attributes accept an identifier, classes and named attributes. `title` supplies its heading; without a title the heading is **Spoiler**:
 
 ```markdown
 :::spoiler {#harbor-secret title="For the GM"}
@@ -4498,9 +4498,9 @@ The harbor master is working for the smugglers.
 :::
 ```
 
-A secret block can contain alerts and general divs. It cannot contain another secret block. A heading that starts its own journal page cannot split a secret block or general div; use a lower heading without an anchor within the section.
+A spoiler block can contain alerts and general divs. It cannot contain another spoiler block. A heading that starts its own journal page cannot split a spoiler block or general div; use a lower heading without an anchor within the section.
 
-Foundry renders a secret section; the website renders an expandable spoiler, and the book renders a labeled box. An untitled secret takes its normal default title, and a Foundry secret without an id receives an id derived from its body. The presentation does not remove the text from the published HTML: anyone who inspects the generated source reads it. Use YAML comments for information that must never be published.
+Foundry renders a spoiler section; the website renders an expandable spoiler, and the book renders a labeled box. An untitled spoiler takes its default title, and a Foundry spoiler without an id receives an id derived from its body. The presentation does not remove the text from the published HTML: anyone who inspects the generated source reads it. Use YAML comments for information that must never be published.
 
 **Older spellings.** `:::secret`, the class `.secret` and `secret: true` still work as deprecated aliases for the spoiler spellings, and each warns with `content.deprecated-spoiler-spelling`. The tag for a GM note is `gm`, and it does not warn. `package-build content migrate spoiler` rewrites the blocks, classes and flags to the spoiler spellings.
 

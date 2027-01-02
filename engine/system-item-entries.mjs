@@ -7,7 +7,7 @@
 import { isPlainMap } from "./data-keys.mjs";
 import { deepMerge } from "./deep-merge.mjs";
 import { itemDocumentSubtype } from "./document-subtypes.mjs";
-import { authoredItemIndex } from "./secret-references.mjs";
+import { authoredItemIndex } from "./spoiler-references.mjs";
 import { subtypeMapFor } from "./subtype-registry.mjs";
 import { ENTRY_DATA_FIELDS } from "./item-terms.mjs";
 

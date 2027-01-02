@@ -29,6 +29,6 @@ describe("secrets on the web", () => {
 
     it("keeps an inline secret out of the search index", () => {
         const html = renderSpans("A [hidden thing]{.secret} here.").markdown;
-        expect(html).toMatch(/<span [^>]*data-inline-secret[^>]*data-pagefind-ignore/);
+        expect(html).toMatch(/<span [^>]*data-inline-spoiler[^>]*data-pagefind-ignore/);
     });
 });

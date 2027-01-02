@@ -1238,7 +1238,7 @@ export class Journals extends BasePackCompiler {
                 buildJournalEntry({
                     id: subject.id,
                     name: `${subject.name} — ${subject.facts.length ? "Population" : "Private facts"}`,
-                    markdown: plan.secretSections ? `:::secret\n${markdown}\n:::` : markdown,
+                    markdown: plan.secretSections ? `:::spoiler\n${markdown}\n:::` : markdown,
                     stats: this.stats,
                 }),
             );

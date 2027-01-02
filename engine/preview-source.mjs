@@ -89,15 +89,15 @@ export function wikiSource(raw) {
     const end = close < 0 ? raw.length : close;
     const inner = raw.slice(open.length, end);
     const pipe = inner.indexOf("|");
-    const secret = close >= 0 && parseWikilink(inner, raw).attributes?.classes.includes("secret");
+    const spoiler = close >= 0 && parseWikilink(inner, raw).attributes?.classes.includes("spoiler");
     const label =
         colored("address", pipe < 0 ? inner : inner.slice(0, pipe)) +
         (pipe < 0 ? "" : colored("bracket", "|") + colored("label", inner.slice(pipe + 1)));
     const html =
         colored("bracket", open) +
-        (secret ? `<span class="hl-preview-secret-content">${label}</span>` : label) +
+        (spoiler ? `<span class="hl-preview-spoiler-content">${label}</span>` : label) +
         (close < 0 ? "" : colored("bracket", "]]") + colored("attribute", raw.slice(close + 2)));
-    return secret ? `<span class="hl-preview-secret" tabindex="0">${html}</span>` : html;
+    return spoiler ? `<span class="hl-preview-spoiler" tabindex="0">${html}</span>` : html;
 }
 
 /** Read a dependent call anywhere in the Handlebars AST, including hash values. */
@@ -292,19 +292,19 @@ export function previewSourcePlugin(md, { source = false, fm = {}, file = "", fi
         md.renderer.rules.span_source = (tokens, idx) => {
             const token = tokens[idx];
             const end = token.meta.labelEnd;
-            const secret = Boolean(token.meta.secret);
-            const classes = `hl-preview-span${secret ? " hl-preview-secret" : ""}`;
-            const focus = secret ? ' tabindex="0"' : "";
+            const spoiler = Boolean(token.meta.spoiler);
+            const classes = `hl-preview-span${spoiler ? " hl-preview-spoiler" : ""}`;
+            const focus = spoiler ? ' tabindex="0"' : "";
             // A secret's label sits behind a cover, so it is set as the reader
             // will read it; any other label is the authored text.
             const text = token.content.slice(1, end);
             const label =
-                secret ?
+                spoiler ?
                     `<span class="hl-preview-label">${inline(text)}</span>`
                 :   colored("label", text);
             return `<span class="${classes}"${focus}>${
                 colored("bracket", "[") +
-                (secret ? `<span class="hl-preview-secret-content">${label}</span>` : label) +
+                (spoiler ? `<span class="hl-preview-spoiler-content">${label}</span>` : label) +
                 colored("bracket", "]") +
                 colored("attribute", token.content.slice(end + 1))
             }</span>`;
@@ -406,7 +406,7 @@ export function previewSourcePlugin(md, { source = false, fm = {}, file = "", fi
                 )
                     end++;
                 state.tokens.splice(i, end - i);
-            } else if (!parsed.problems.length && parsed.classes.includes("secret")) {
+            } else if (!parsed.problems.length && parsed.classes.includes("spoiler")) {
                 // A withheld heading names only its anchor; the disclosure
                 // below carries the withholding.
                 content.content = parsed.text;
@@ -434,10 +434,10 @@ export function previewSourcePlugin(md, { source = false, fm = {}, file = "", fi
                 closeSection();
             if (token.type === "heading_open" && token.meta?.secret) {
                 const open = new state.Token("details_open", "details", 1);
-                open.attrSet("class", "secret");
+                open.attrSet("class", "spoiler");
                 output.push(open, new state.Token("summary_open", "summary", 1));
                 const title = new state.Token("inline", "", 0);
-                title.content = "Secret";
+                title.content = "Spoiler";
                 title.children = [];
                 output.push(title, new state.Token("summary_close", "summary", -1));
                 sections.push({ level, scope: token.level });

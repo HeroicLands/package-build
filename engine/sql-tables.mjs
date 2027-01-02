@@ -22,7 +22,7 @@
 import { projectPopulationFrontmatter, projectPopulationRecord } from "./population-values.mjs";
 import { assertPublicOfficePrivacy } from "./office-privacy.mjs";
 import { mergeSitePopulations } from "./site-tables.mjs";
-import { referenceValue } from "./secret-references.mjs";
+import { referenceValue } from "./spoiler-references.mjs";
 import { publicContentRecords } from "./publication-records.mjs";
 import { playerScenarioNote } from "./player-scenario.mjs";
 import { parseAddress, readCanonicalKey, renderAddress, isAddressTuple } from "./address.mjs";

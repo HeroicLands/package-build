@@ -444,8 +444,8 @@ describe("buildSite end to end", () => {
             const result = buildSite({ config: configFor() });
             const page = builtPages(result)["doc-secrets.md"];
             expect(result.secretErrors).toEqual([]);
-            expect(page).toContain('<details class="secret" data-pagefind-ignore>');
-            expect(page).toContain('<summary class="secret">Secret</summary>');
+            expect(page).toContain('<details class="spoiler" data-pagefind-ignore>');
+            expect(page).toContain('<summary class="spoiler">Spoiler</summary>');
             // Left as Markdown for the renderer, not pre-rendered here — see
             // `engine/content-blocks.mjs`.
             expect(page).toContain("A **hidden** clue.");

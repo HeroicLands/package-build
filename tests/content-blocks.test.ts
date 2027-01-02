@@ -21,7 +21,7 @@ describe("secret blocks and general divs", () => {
         }
     });
     it("keeps secret as the named prose block alongside opaque verse", () => {
-        expect(BLOCK_NAMES).toEqual({ secret: "Secret" });
+        expect(BLOCK_NAMES).toEqual({ spoiler: "Spoiler" });
         expect(scanBlocks(":::verse\nBody\n:::").errors).toEqual([]);
         for (const name of ["info", "warn", "figure", "caution"])
             expect(scanBlocks(`:::${name}\nBody\n:::`).errors[0].message).toContain(
@@ -34,16 +34,16 @@ describe("secret blocks and general divs", () => {
         const web = renderBlocks(source, "web");
         expect(web.errors).toEqual([]);
         expect(web.markdown).toContain(
-            '<details class="secret wide" id="mine" data-source="survey" data-pagefind-ignore>',
+            '<details class="spoiler wide" id="mine" data-source="survey" data-pagefind-ignore>',
         );
-        expect(web.markdown).toContain('<summary class="secret">GM <em>Only</em></summary>');
+        expect(web.markdown).toContain('<summary class="spoiler">GM <em>Only</em></summary>');
         const foundry = renderBlocks(source, "foundry").markdown;
-        expect(foundry).toContain('<section class="secret wide"');
+        expect(foundry).toContain('<section class="spoiler wide secret"');
         expect(foundry).toContain("<strong>GM <em>Only</em></strong>");
     });
     it("generates stable IDs for Foundry secrets and keeps title HTML escaped", () => {
         const html = renderFoundryMarkdown(":::secret\nHidden clue.\n:::");
-        expect(html).toMatch(/id="secret-[a-f0-9]{12}"/);
+        expect(html).toMatch(/id="spoiler-[a-f0-9]{12}"/);
         expect(
             renderBlocks(':::secret {title="</summary><script>x</script>"}\nBody\n:::', "web")
                 .markdown,
@@ -99,7 +99,7 @@ describe("secret blocks and general divs", () => {
         const source = ":::secret\nBefore\n::: {.inner}\nBody\n:::\nAfter\n:::";
         expect(scanBlocks(source).errors).toEqual([]);
         const result = renderBlocks(source, "web").markdown;
-        expect(result).toContain('<details class="secret" data-pagefind-ignore>');
+        expect(result).toContain('<details class="spoiler" data-pagefind-ignore>');
         expect(result).toContain('<div class="inner">');
         expect(result).toContain("After");
         expect(scanBlocks(source.replace("Body", "# Heading")).errors[0]).toMatchObject({
@@ -109,7 +109,7 @@ describe("secret blocks and general divs", () => {
     it("refuses a secret nested within another secret", () => {
         const errors = scanBlocks(":::secret\nOuter\n:::secret\nInner\n:::\n:::").errors;
         expect(errors[0]).toMatchObject({ line: 3 });
-        expect(errors[0].message).toContain("nested secret");
+        expect(errors[0].message).toContain("nested spoiler");
         expect(errors).toHaveLength(1);
     });
     it("keeps the print secret title and its disclosure color", () => {

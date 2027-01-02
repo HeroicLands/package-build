@@ -90,7 +90,7 @@ const recordsOf = (root: string) => indexRecordsFor({ contentBase: root, skipDir
 
 describe("a secret affiliation", () => {
     it("is a declared key of a standing", () => {
-        expect(STANDING_KEYS).toContain("secret");
+        expect(STANDING_KEYS).toContain("spoiler");
     });
 
     it("is accepted as a boolean and refused as anything else", () => {
@@ -207,7 +207,7 @@ describe("a secret affiliation", () => {
             raw: "---\n---\n",
         });
         const findings = checkSocialTies(subject({ "affiliation-crown": "patron" }), { index });
-        expect(findings.map((f: any) => f.message).join("\n")).toMatch(/secret: true/);
+        expect(findings.map((f: any) => f.message).join("\n")).toMatch(/spoiler: true/);
         expect(checkSocialTies(subject({ "affiliation-wardens": "patron" }), { index })).toEqual(
             [],
         );
@@ -298,7 +298,7 @@ describe("a public mention of a secret affiliation is refused", () => {
             lintFrontmatter(buildLinkIndex(root, { skipDirectories: [] }), {
                 schemas: NOTE_SCHEMAS as never,
                 vocabulary: NOTE_VOCABULARY,
-            }).findings.filter((f) => /secret: true/.test(f.message)),
+            }).findings.filter((f) => /spoiler: true/.test(f.message)),
         );
     const secret = { rank: 1, secret: true };
 

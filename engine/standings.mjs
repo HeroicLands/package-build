@@ -105,13 +105,13 @@ export function readStandings(value) {
 }
 
 /**
- * Whether a standing is marked secret.
+ * Whether a standing is marked as a spoiler.
  *
  * @param {unknown} standing - One entry's authored standing.
  * @returns {boolean} Whether it states `secret: true`.
  */
-export function isSecretStanding(standing) {
-    return mapping(standing) && standing.secret === true;
+export function isSpoilerStanding(standing) {
+    return mapping(standing) && (standing.spoiler === true || standing.secret === true);
 }
 
 /**
@@ -126,27 +126,27 @@ export function isSecretStanding(standing) {
  */
 export function publicStandings(value) {
     if (value instanceof AddressEntries) {
-        if (!value.entries.some((entry) => isSecretStanding(entry.value))) return value;
-        return new AddressEntries(value.entries.filter((entry) => !isSecretStanding(entry.value)));
+        if (!value.entries.some((entry) => isSpoilerStanding(entry.value))) return value;
+        return new AddressEntries(value.entries.filter((entry) => !isSpoilerStanding(entry.value)));
     }
     if (!mapping(value) || isAddressTuple(value)) return value;
-    if (!Object.values(value).some(isSecretStanding)) return value;
+    if (!Object.values(value).some(isSpoilerStanding)) return value;
     return Object.fromEntries(
-        Object.entries(value).filter(([, entry]) => !isSecretStanding(entry)),
+        Object.entries(value).filter(([, entry]) => !isSpoilerStanding(entry)),
     );
 }
 
 /**
- * The Addresses of the bodies a being's membership in is secret.
+ * The Addresses of bodies whose memberships are marked as spoilers.
  *
  * @param {unknown} value - The authored `data.affiliations`, in either form.
  * @param {object} [context] - The Address context a written key is read in.
- * @returns {Set<string>} Each secret body's rendered Address.
+ * @returns {Set<string>} Each spoiler-marked body's rendered Address.
  */
-export function secretBodies(value, context = {}) {
+export function spoilerBodies(value, context = {}) {
     const found = new Set();
     for (const { body, standing } of readStandings(value).entries) {
-        if (!isSecretStanding(standing)) continue;
+        if (!isSpoilerStanding(standing)) continue;
         const tuple =
             isAddressTuple(body) ? body : (
                 parseAddress(

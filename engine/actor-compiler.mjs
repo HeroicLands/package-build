@@ -51,7 +51,7 @@ import {
     renderAddress,
 } from "./address.mjs";
 import { cloneAddressState } from "./address-values.mjs";
-import { referenceValue } from "./secret-references.mjs";
+import { referenceValue } from "./spoiler-references.mjs";
 import {
     itemPackages,
     systemPackages,

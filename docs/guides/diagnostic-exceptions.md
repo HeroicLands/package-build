@@ -48,6 +48,8 @@ The code goes into the `rule` field of an exception, so copy it exactly as the
 line prints it. A code that is not in the reference is refused with
 `config.exception-unknown-rule`.
 
+The former `secret` spelling of a spoiler rule remains accepted in an exception. The exception applies to the corresponding `spoiler` rule.
+
 A rule marked `no` under Waivable cannot be waived. These are the rules that
 keep a secret out of published output, such as a secret member on an office
 roster, a public social tie or a See also entry that reveals secret membership,

@@ -92,18 +92,18 @@ export const REMAINING_DIAGNOSTIC_RULES = ownedBy(PIPELINE_STAGES, [
         description: "A content or asset path uses printable ASCII only.",
     },
 
-    // Secrets.
+    // Spoilers.
     {
-        code: "content.secret-membership-mention",
+        code: "content.spoiler-membership-mention",
         waivable: false,
         description:
             "A membership marked as a spoiler is stated only inside a spoiler block or section.",
     },
     {
-        code: "content.secret-heading-no-page",
+        code: "content.spoiler-heading-no-page",
         waivable: false,
         description:
-            "A heading marked `.secret` opens a page the class leaves out of the spoiler-free view.",
+            "A heading marked `.spoiler` opens a page the class leaves out of the spoiler-free view.",
     },
 
     // SQL.

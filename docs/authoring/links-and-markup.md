@@ -352,7 +352,7 @@ reference concealment; an enclosing authored `.spoiler` still marks its text.
 
 On the website an inline spoiler has a button to show or hide its content.
 It stays within the surrounding sentence, and links inside it can be followed
-after revealing it. Foundry redacts inline `secret` spans with a solid cover;
+after revealing it. Foundry redacts inline spoiler spans with a solid cover;
 hover the span or focus it with the keyboard to reveal its text, links and
 images. A visible focus outline and a spoiler cue identify the interaction.
 This does not change native Foundry secret-section controls. The book ignores
@@ -405,9 +405,9 @@ Attributes follow the marker and apply to the alert:
 
 Use `#id`, `.class` and named attributes in the shared braced grammar. The marker determines the default label, icon and color. An authored `title` replaces the default **Note**, **Tip**, **Important** or **Warning** heading while preserving the alert type’s icon and color. Event-handler attributes, malformed attributes, a marker that is not one of `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]` or `[!WARNING]` in capitals (including `[!]`), and empty alert bodies are errors. Ordinary blockquotes and alert examples inside literal code remain unchanged. A leading caption can describe an alert as a quote block, normally with the `prose` type or an explicit `example` type.
 
-### Secret blocks
+### Spoiler blocks {#secret-blocks}
 
-`:::spoiler` sets GM material apart. Its optional attributes accept an identifier, classes and named attributes. `title` supplies its heading; without a title the heading is **Secret**:
+`:::spoiler` sets GM material apart. Its optional attributes accept an identifier, classes and named attributes. `title` supplies its heading; without a title the heading is **Spoiler**:
 
 The class form `::: {.spoiler}` creates the same disclosure. A spoiler fence may use `lang`, `enc` and `font` for its body.
 
@@ -431,9 +431,9 @@ Hidden information.
 
 `lint`, `markdown` and `format` refuse malformed block and alert syntax, including unclosed divs and unknown alert types. `format` leaves a malformed file unchanged so you can correct the reported opening line before formatting it.
 
-A secret block can contain alerts and general divs. It cannot contain another secret block. A heading that starts its own journal page cannot split a secret block or general div; use a lower heading without an anchor within the section.
+A spoiler block can contain alerts and general divs. It cannot contain another spoiler block. A heading that starts its own journal page cannot split a spoiler block or general div; use a lower heading without an anchor within the section.
 
-Foundry renders a secret section; the website renders an expandable spoiler, and the book renders a labeled box. An untitled secret takes its normal default title, and a Foundry secret without an id receives an id derived from its body. The presentation does not remove the text from the published HTML: anyone who inspects the generated source reads it. Use YAML comments for information that must never be published.
+Foundry renders a spoiler section; the website renders an expandable spoiler, and the book renders a labeled box. An untitled spoiler takes its default title, and a Foundry spoiler without an id receives an id derived from its body. The presentation does not remove the text from the published HTML: anyone who inspects the generated source reads it. Use YAML comments for information that must never be published.
 
 The older spellings `:::secret`, `.secret` and `secret: true` still work as deprecated aliases; see [Older spellings](../reference/format-details.md#secret-blocks).
 

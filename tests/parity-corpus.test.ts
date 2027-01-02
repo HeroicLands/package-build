@@ -280,7 +280,10 @@ describe("the corpus exercises every vocabulary the renderers read", () => {
         const used = new Set(scanBlocks(body()).blocks.map((block: any) => block.name));
         for (const name of new Set([...Object.keys(BLOCK_NAMES), ...BLOCK_CONTAINERS])) {
             expect(used.has(name), `no :::${name} block in the corpus`).toBe(true);
-            expect(CONSTRUCTS[`${name}-block`], `no construct ${name}-block`).toBeTruthy();
+            expect(
+                CONSTRUCTS[`${name === "spoiler" ? "secret" : name}-block`],
+                `no construct ${name}-block`,
+            ).toBeTruthy();
         }
     });
 

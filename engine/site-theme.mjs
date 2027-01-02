@@ -198,7 +198,7 @@ export function subjectTags(params = {}) {
     return (params.tags ?? []).map(text).filter((tag) => tag.toLowerCase() !== DRAFT_TAG);
 }
 
-/** Remove secret disclosure contents from the public heading scan only. */
+/** Remove spoiler disclosure contents from the public heading scan only. */
 function publicHeadingSource(html) {
     const tags = /<!--[\s\S]*?(?:-->|$)|<\/?[a-zA-Z][^>"']*(?:"[^"]*"[^>"']*|'[^']*'[^>"']*)*>/g;
     const stack = [];
@@ -215,12 +215,12 @@ function publicHeadingSource(html) {
             if (wasHidden && !hidden) start = match.index + tag.length;
         } else {
             const attr = /\sclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
-            const secret = (attr?.[1] ?? attr?.[2] ?? attr?.[3] ?? "")
+            const spoiler = (attr?.[1] ?? attr?.[2] ?? attr?.[3] ?? "")
                 .split(/\s+/)
-                .includes("secret");
-            if (!hidden && secret) visible += html.slice(start, match.index);
-            stack.push(secret);
-            if (secret) hidden++;
+                .includes("spoiler");
+            if (!hidden && spoiler) visible += html.slice(start, match.index);
+            stack.push(spoiler);
+            if (spoiler) hidden++;
         }
     }
     return visible + (hidden ? "" : html.slice(start));

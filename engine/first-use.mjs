@@ -261,7 +261,7 @@ function prose(source, capturedNames, capturedSpans, checkForms = false) {
             if (checkForms && node.type === "heading") {
                 const headingText = source.slice(range.start, range.end);
                 const heading = parseHeadingLine(headingText);
-                if (heading?.classes.includes("secret")) return;
+                if (heading?.classes.includes("spoiler")) return;
                 const attributes = /\s+\{[^{}]*\}\s*$/.exec(headingText);
                 if (attributes && heading)
                     excluded.push({ start: range.start + attributes.index, end: range.end });

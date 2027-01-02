@@ -247,7 +247,7 @@ describe("a withheld section in a real note, on every surface", () => {
     it("wraps the heading and its section in the spoiler, on the website", () => {
         for (const file of ["place-inn.md", "lore-guide.md", "lore-reference.md"]) {
             const content = readMatter(site[file]).content;
-            const open = content.indexOf('<details class="secret" data-pagefind-ignore>');
+            const open = content.indexOf('<details class="spoiler" data-pagefind-ignore>');
             expect(open, file).toBeGreaterThan(-1);
             const inside = content.slice(open, content.indexOf("</details>", open));
             expect(inside, file).toContain("The Cellar");
@@ -265,7 +265,7 @@ describe("a withheld section in a real note, on every surface", () => {
         expect(book.status, book.output).toBe(0);
         const boxes = book.source.split('rgb("#f2eefb")').length - 1;
         expect(boxes).toBeGreaterThanOrEqual(3);
-        expect(book.source).toContain("[! Secret]");
+        expect(book.source).toContain("[! Spoiler]");
     });
 });
 
@@ -278,7 +278,7 @@ describe("a .secret heading that opens no page, in a real note", () => {
         try {
             const result = compilePacks(root);
             expect(result.output).toMatch(
-                /Places\/Room\.md:10:13: error: \.secret marks as a spoiler the page a heading opens, and this heading opens none/,
+                /Places\/Room\.md:10:13: error: \.spoiler marks as a spoiler the page a heading opens, and this heading opens none/,
             );
         } finally {
             fs.rmSync(root, { recursive: true, force: true });

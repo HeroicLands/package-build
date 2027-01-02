@@ -30,7 +30,7 @@ export const NAME_AND_REFERENCE_RULES = ownedBy(PIPELINE_STAGES, [
         description: "An English pronunciation reading uses English letters and spacing.",
     },
     {
-        code: "content.secret-reference-type",
+        code: "content.spoiler-reference-type",
         description: "A spoiler reference names a note of a type its field accepts.",
     },
     {

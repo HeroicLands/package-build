@@ -10,6 +10,16 @@ import { runMarkdownlint } from "../engine/markdownlint-run.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { secretDestination } from "../engine/wikilink-syntax.mjs";
+
+it("publishes spoiler anchors with the legacy field and reads either field", () => {
+    const anchor = collectAnchors(":::spoiler\n[Hidden]{#clue}\n:::")[0];
+    expect(anchor).toMatchObject({ slug: "clue", spoiler: true, secret: true });
+    for (const key of ["spoiler", "secret"])
+        expect(secretDestination({ noteAnchors: [{ slug: "clue", [key]: true }] }, "clue")).toBe(
+            true,
+        );
+});
 
 it("indexes div, span and verse anchors without indexing literal code examples", () => {
     const source = [

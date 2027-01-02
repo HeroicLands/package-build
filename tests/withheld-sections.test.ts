@@ -51,8 +51,8 @@ describe("a .secret heading withholds the section it opens", () => {
 
     it("wraps the heading and its section in the spoiler on the web", () => {
         const web = renderWithheldSections(body);
-        expect(web).toContain('<details class="secret" data-pagefind-ignore>');
-        expect(web).toContain('<summary class="secret">Secret</summary>');
+        expect(web).toContain('<details class="spoiler" data-pagefind-ignore>');
+        expect(web).toContain('<summary class="spoiler">Spoiler</summary>');
         // The heading itself is inside the disclosure, with its attributes
         // intact for the page's own renderer to read.
         const open = web.indexOf("<details");
@@ -66,7 +66,7 @@ describe("a .secret heading withholds the section it opens", () => {
         const typst = markdownToTypst(body);
         const box = typst.indexOf('rgb("#f2eefb")');
         expect(box).toBeGreaterThan(-1);
-        expect(typst.slice(box)).toContain("[! Secret]");
+        expect(typst.slice(box)).toContain("[! Spoiler]");
         expect(typst.slice(box)).toContain("[The Cellar]");
         // A `:::secret` block inside the section is still a block of its own,
         // so the section's box and the block's box are two boxes.
@@ -80,9 +80,9 @@ describe("a .secret heading withholds the section it opens", () => {
                 line: 3,
                 column: 13,
                 message:
-                    ".secret marks as a spoiler the page a heading opens, and this heading opens none; " +
+                    ".spoiler marks as a spoiler the page a heading opens, and this heading opens none; " +
                     "give it an anchor, or raise it to the top level",
-                rule: "content.secret-heading-no-page",
+                rule: "content.spoiler-heading-no-page",
             },
         ]);
     });

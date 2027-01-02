@@ -425,7 +425,7 @@ export function expandContent(
                 for (const block of scanBlocks(source).blocks) {
                     const start = starts[block.start];
                     const end = (starts[block.end] ?? source.length) + lines[block.end].length;
-                    if (block.name === "secret") hidden.push([base + start, base + end]);
+                    if (block.name === "spoiler") hidden.push([base + start, base + end]);
                     else {
                         const inner = starts[block.start + 1];
                         collectBlocks(source.slice(inner, starts[block.end]), base + inner);
@@ -438,7 +438,7 @@ export function expandContent(
                     if (
                         span.attrs.some(
                             ([key, value]) =>
-                                key === "class" && value.split(/\s+/).includes("secret"),
+                                key === "class" && value.split(/\s+/).includes("spoiler"),
                         )
                     )
                         hidden.push([span.start, span.end]);

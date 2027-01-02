@@ -14,9 +14,9 @@
  * | | `foundry` | `web` | `preview` | `book` |
  * | --- | --- | --- | --- | --- |
  * | the shared plugins | all | all | all | all that read tokens |
- * | an inline `[text]{.secret}` | a focusable spoiler | a toggle button | a focusable spoiler, or its highlighted source | read as a span |
- * | a `.secret` block | a section the GM reads | a closed disclosure | a closed disclosure | a labelled box |
- * | a `.secret` heading | a page withheld by ownership | a closed disclosure | a closed disclosure | a labelled box |
+ * | an inline `[text]{.spoiler}` | a focusable spoiler | a toggle button | a focusable spoiler, or its highlighted source | read as a span |
+ * | a spoiler block | a section the GM reads | a closed disclosure | a closed disclosure | a labelled box |
+ * | a spoiler heading | a page withheld by ownership | a closed disclosure | a closed disclosure | a labelled box |
  * | a heading's id | as authored | as authored, or its text's | as authored | as authored |
  * | quotes, dashes and ellipses | as written | typographic | as written | as written, set by Typst |
  * | raw HTML in a note | passed through | passed through | shown as text | shown as text |

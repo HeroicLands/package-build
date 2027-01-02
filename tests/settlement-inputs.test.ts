@@ -301,7 +301,7 @@ describe("settlement input assembly", () => {
                 const subject = session.records.find(
                     (record: any) => record.shortcode === "crown" && !record.documents,
                 )!;
-                expect(subject.data.seat.secret).toBe(true);
+                expect(subject.data.seat.spoiler).toBe(true);
             } finally {
                 session.dispose();
             }

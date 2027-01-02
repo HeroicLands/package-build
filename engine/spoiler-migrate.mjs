@@ -171,12 +171,12 @@ function classTokens(text) {
  * @param {string} site.inner - The text inside the braces.
  * @param {number} site.offset - The file offset of `inner`.
  * @param {string[]} site.classes - The classes the engine's reader found,
- *   `spoiler` already read as `secret`.
+ *   `secret` already read as `spoiler`.
  * @param {string} site.kind - The edit kind.
  * @returns {{edits: object[], problems: Array<{offset: number, rule: string, message: string}>}}
  */
 function classEdit({ inner, offset, classes, kind }) {
-    if (!classes.includes(SECRET)) return { edits: [], problems: [] };
+    if (!classes.includes(SPOILER)) return { edits: [], problems: [] };
     const tokens = classTokens(inner);
     const secret = tokens.filter((token) => token.name === SECRET);
     if (!secret.length && tokens.some((token) => token.name === SPOILER))
@@ -277,7 +277,7 @@ function headingEdits(body, bodyOffset, lines, starts) {
     const edits = [],
         problems = [];
     for (const heading of scanHeadingAttributes(body).headings) {
-        if (!heading.classes.includes(SECRET)) continue;
+        if (!heading.classes.includes(SPOILER)) continue;
         const index = heading.line - 1;
         const text = lines[index];
         const match = HEADING_AT.exec(text);
@@ -317,7 +317,7 @@ function spanEdits(body, bodyOffset) {
         problems = [];
     for (const span of scanSpans(body).spans) {
         const classes = spanClasses(span);
-        if (!classes.includes(SECRET)) continue;
+        if (!classes.includes(SPOILER)) continue;
         const open = span.contentEnd + 1;
         if (body[span.contentEnd] !== "]" || body[open] !== "{" || body[span.end - 1] !== "}") {
             problems.push({
@@ -666,7 +666,7 @@ function blockShapes(body) {
             attributes,
         })),
         errors: scan.errors.map(({ line, rule, message }) => ({ line, rule, message })),
-        unsafe: scan.unsafeSecrets.map(({ line }) => line),
+        unsafe: scan.unsafeSpoilers.map(({ line }) => line),
     };
 }
 

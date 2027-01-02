@@ -5,7 +5,7 @@
  */
 
 /** The closed fields of a spoiler reference. */
-export const SECRET_REFERENCE_FIELDS = Object.freeze([
+export const SPOILER_REFERENCE_FIELDS = Object.freeze([
     Object.freeze({
         name: "ref",
         kind: "address",
@@ -14,7 +14,7 @@ export const SECRET_REFERENCE_FIELDS = Object.freeze([
         describe: "The actual referenced note.",
     }),
     Object.freeze({
-        name: "secret",
+        name: "spoiler",
         kind: "boolean",
         required: true,
         allowed: Object.freeze([true]),

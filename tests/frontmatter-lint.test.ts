@@ -83,9 +83,9 @@ describe("GM note secret markup", () => {
             [11, 1],
         ]);
         expect(findings.map((finding) => finding.message)).toEqual([
-            expect.stringContaining("secret heading"),
-            expect.stringContaining("secret block"),
-            expect.stringContaining("secret span"),
+            expect.stringContaining("spoiler heading"),
+            expect.stringContaining("spoiler block"),
+            expect.stringContaining("spoiler span"),
         ]);
     });
 
@@ -95,7 +95,7 @@ describe("GM note secret markup", () => {
         const findings = lintNote(
             { ...note("lore", {}, { tags: ["gm"] }), raw, body },
             { schemas: { lore: [] } as any },
-        ).filter((finding) => finding.message.includes("secret heading"));
+        ).filter((finding) => finding.message.includes("spoiler heading"));
         expect(findings.map(({ line, column }) => [line, column])).toEqual([[5, 3]]);
     });
 

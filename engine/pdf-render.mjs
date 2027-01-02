@@ -101,7 +101,6 @@ import { positionInBody } from "./diagnostics.mjs";
 import { renderRegnalNumbers } from "./regnal-numbers.mjs";
 import { romandonSizeFactor } from "./romandon.mjs";
 import {
-    WITHHELD_CLASS,
     scanHeadingAttributes,
     splitHeadingAttributes,
     withheldSections,
@@ -113,7 +112,7 @@ import {
  * a class and let CSS decide.
  */
 const BLOCK_PRINT = Object.freeze({
-    secret: Object.freeze({ color: "#5c4b8a", background: "#f2eefb", symbol: "!" }),
+    spoiler: Object.freeze({ color: "#5c4b8a", background: "#f2eefb", symbol: "!" }),
 });
 
 import {
@@ -938,8 +937,8 @@ function renderDefinitionList(entries) {
  * @returns {string} Typst markup.
  */
 function withheldBox(content, ctx) {
-    const { color, background, symbol } = BLOCK_PRINT[WITHHELD_CLASS];
-    const label = inlineMarkup(BLOCK_NAMES[WITHHELD_CLASS], ctx);
+    const { color, background, symbol } = BLOCK_PRINT.spoiler;
+    const label = inlineMarkup(BLOCK_NAMES.spoiler, ctx);
     return `\n#block(width: 100%, fill: rgb("${background}"), stroke: (left: 2pt + rgb("${color}")), inset: 8pt, above: 0.7em, below: 0.7em)[#text(fill: rgb("${color}"), weight: "bold")[${symbol} ${label}]\n\n${content}]\n`;
 }
 
@@ -1627,7 +1626,7 @@ function renderInline(token, ctx) {
             case "span_open": {
                 const classes = (child.attrGet?.("class") ?? "")
                     .split(/\s+/)
-                    .filter((value) => value && value !== "secret");
+                    .filter((value) => value && value !== "spoiler");
                 const phonetic = ctx.phoneticDepth > 0 || classes.includes("ipa");
                 if (!phonetic && ["em", "strong"].includes(child.tag)) {
                     if (

@@ -176,7 +176,7 @@ it("does not waive a tie that shows a spoiler membership", () => {
         contentPackage: "sample",
         entries: [
             {
-                rule: "frontmatter.social-tie-secret-membership",
+                rule: "frontmatter.social-tie-spoiler-membership",
                 address: "being-hero",
                 reason: "Documented",
             },
@@ -197,7 +197,7 @@ it("does not waive a tie that shows a spoiler membership", () => {
     });
     expect(result.findings).toContainEqual(
         expect.objectContaining({
-            rule: "frontmatter.social-tie-secret-membership",
+            rule: "frontmatter.social-tie-spoiler-membership",
             address,
             severity: "error",
         }),
@@ -216,6 +216,6 @@ it("does not waive a tie that shows a spoiler membership", () => {
             references: true,
         }).findings,
     ).toContainEqual(
-        expect.objectContaining({ rule: "frontmatter.social-tie-secret-membership", address }),
+        expect.objectContaining({ rule: "frontmatter.social-tie-spoiler-membership", address }),
     );
 });

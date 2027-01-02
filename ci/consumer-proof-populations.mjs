@@ -514,7 +514,7 @@ function main(mode, proof) {
             const html = documentText(privateDoc.document);
             assert.match(
                 html,
-                /^\s*<section class="secret"[^>]*>[\s\S]*<\/section>\s*$/,
+                /^\s*<section class="[^"]*\bsecret\b[^"]*"[^>]*>[\s\S]*<\/section>\s*$/,
                 `${requested}: facts must be in a secret section`,
             );
             assert.doesNotMatch(

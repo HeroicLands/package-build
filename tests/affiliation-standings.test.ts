@@ -91,7 +91,7 @@ describe("a being's standing names the body that confers it", () => {
         expect(field.keyKind).toBe("address");
         expect(field.standings).toBe(true);
         expect(field.check).toBe(checkStandings);
-        expect(STANDING_KEYS).toEqual(["rank", "office", "societies", "secret"]);
+        expect(STANDING_KEYS).toEqual(["rank", "office", "societies", "spoiler"]);
     });
 
     it("refuses a list as an error at the line of data.affiliations", () => {

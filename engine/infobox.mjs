@@ -114,7 +114,7 @@ import {
     populationDiffers,
 } from "./population-values.mjs";
 import { isAddressTuple, parseAddress, renderAddress } from "./address.mjs";
-import { referenceValue } from "./secret-references.mjs";
+import { referenceValue } from "./spoiler-references.mjs";
 import { getFrontmatter } from "./frontmatter.mjs";
 import {
     BEING_LOOK_VOCABULARY,
@@ -134,7 +134,7 @@ import {
     officeRoster,
     rankAnchor,
     readStandings,
-    secretBodies,
+    spoilerBodies,
     standingLead,
 } from "./standings.mjs";
 import { AddressEntries } from "./address-values.mjs";
@@ -1121,7 +1121,7 @@ function holderValue(raw, resolve, types) {
  * @returns {object} The box.
  */
 export function noteInfobox(fm, options = {}) {
-    const hiddenTargets = secretBodies(fm?.data?.affiliations, {
+    const hiddenTargets = spoilerBodies(fm?.data?.affiliations, {
         package: options.contentPackage,
         types: new Set(["being", "affiliation"]),
     });
@@ -1533,7 +1533,7 @@ export function systemRowsSection(
  * @returns {object[]} The boxes.
  */
 export function buildInfoboxes(fm, options) {
-    const hiddenTargets = secretBodies(fm?.data?.affiliations, {
+    const hiddenTargets = spoilerBodies(fm?.data?.affiliations, {
         package: options.contentPackage,
         types: new Set(["being", "affiliation"]),
     });

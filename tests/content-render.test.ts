@@ -204,7 +204,7 @@ describe("the preview's two views", () => {
     it("sets an alert, a block, a verse and a caption as every HTML target does", () => {
         const html = renderPreview(BODY, { infobox: false }).html;
         expect(html).toContain('<aside class="alert alert-note">');
-        expect(html).toContain('<details class="secret"><summary>For the GM</summary>');
+        expect(html).toContain('<details class="spoiler"><summary>For the GM</summary>');
         expect(html).toContain('<div class="verse">');
         expect(html).toMatch(
             /<div id="listing" class="content-figure content-figure-code">[\s\S]*?<p class="content-figure-label">Code 1: A listing\.<\/p>\s*<\/div>/,

@@ -26,8 +26,8 @@ import { EVENT_ADDRESS_POSITIONS } from "./note-events.mjs";
 import { AddressEntries, AddressLink, readPublishedAddresses } from "./address-values.mjs";
 import { formatDiagnostic } from "./diagnostics.mjs";
 import { isPlainMap } from "./data-keys.mjs";
-import { referenceValue } from "./secret-references.mjs";
-import { SECRET, writtenFlagKey } from "./spoiler-aliases.mjs";
+import { referenceValue } from "./spoiler-references.mjs";
+import { SECRET, SPOILER, writtenFlagKey } from "./spoiler-aliases.mjs";
 export {
     AddressEntries,
     encodeAddresses,
@@ -639,26 +639,26 @@ function decodePositions(fm, context, refused) {
                     :   value;
             if (!position.secretReference || !isPlainMap(value)) return read(value, path);
             for (const key of Object.keys(value))
-                if (key !== "ref" && key !== SECRET)
+                if (key !== "ref" && key !== SECRET && key !== SPOILER)
                     fail(
                         value[key],
                         [...path, key],
                         "is not a key of a spoiler reference; use ref and spoiler",
-                        "content.secret-reference-key",
+                        "content.spoiler-reference-key",
                     );
-            if (value.secret !== true)
+            if ((value.spoiler ?? value.secret) !== true)
                 fail(
-                    value.secret,
+                    value.spoiler ?? value.secret,
                     [...path, writtenFlagKey(value)],
                     "must be true",
-                    "content.secret-reference-flag",
+                    "content.spoiler-reference-flag",
                 );
             if (value.ref == null || (typeof value.ref === "string" && value.ref.trim() === ""))
                 fail(
                     value.ref,
                     [...path, "ref"],
                     "must state an Address",
-                    "content.secret-reference-target",
+                    "content.spoiler-reference-target",
                 );
             const ref = read(value.ref, [...path, "ref"], {
                 ...defaults,
@@ -672,9 +672,9 @@ function decodePositions(fm, context, refused) {
                     value.ref,
                     [...path, "ref"],
                     `must name a ${position.secretAccepts.join(" or ")} Address`,
-                    "content.secret-reference-type",
+                    "content.spoiler-reference-type",
                 );
-            return { ref, secret: true };
+            return { ref, spoiler: true };
         };
         const convert = (value, path) => {
             if (value == null || value === "") return value;

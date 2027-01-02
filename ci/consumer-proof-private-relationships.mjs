@@ -172,32 +172,32 @@ export function unwrapGmProofFences(raw) {
     const scan = scanBlocks(body);
     assert.deepEqual(scan.errors, [], "GM source has no block syntax findings");
     const secret = scan.blocks.filter(
-        (block) => block.name === "secret" || block.classes.includes("secret"),
+        (block) => block.name === "spoiler" || block.classes.includes("spoiler"),
     );
     assert.ok(
         !scanSpans(body).spans.some((span) =>
             span.attrs.some(
-                ([key, value]) => key === "class" && value.split(/\s+/).includes("secret"),
+                ([key, value]) => key === "class" && value.split(/\s+/).includes("spoiler"),
             ),
         ),
         "no spoiler spans in pinned source",
     );
     assert.ok(
         !scanHeadingAttributes(body, 1).headings.some((heading) =>
-            heading.classes.includes("secret"),
+            heading.classes.includes("spoiler"),
         ),
         "no spoiler headings in pinned source",
     );
     for (const block of secret) {
-        assert.equal(block.name, "secret", "expected named spoiler block");
-        assert.ok(block.title && block.title !== "Secret", "expected authored block title");
+        assert.equal(block.name, "spoiler", "expected named spoiler block");
+        assert.ok(block.title && block.title !== "Spoiler", "expected authored block title");
         assert.ok(
             !block.id && !block.classes.length && !Object.keys(block.attributes).length,
             "expected plain block attributes",
         );
         assert.ok(
             !scanBlocks(block.body).blocks.some(
-                (inner) => inner.name === "secret" || inner.classes.includes("secret"),
+                (inner) => inner.name === "spoiler" || inner.classes.includes("spoiler"),
             ),
             "no nested spoiler blocks",
         );
@@ -603,7 +603,7 @@ async function verify(proof) {
             if (!supplement.pack.private) {
                 assert.match(
                     html,
-                    /^\s*<section class="secret"[^>]*>[\s\S]*<\/section>\s*$/,
+                    /^\s*<section class="[^"]*\bsecret\b[^"]*"[^>]*>[\s\S]*<\/section>\s*$/,
                     "ordinary supplement holds its facts in a spoiler section",
                 );
                 assert.doesNotMatch(

@@ -432,7 +432,8 @@ export function readWikilink(inner, context, literal = "") {
  */
 export function secretDestination(destination, anchor = "") {
     return Boolean(
-        anchor && destination?.noteAnchors?.some((one) => one.slug === anchor && one.secret),
+        anchor &&
+        destination?.noteAnchors?.some((one) => one.slug === anchor && (one.spoiler || one.secret)),
     );
 }
 
@@ -448,9 +449,9 @@ export function presentWikilink(reference, parsed, destination) {
     if (
         !attrs?.classes.includes("show") &&
         secretDestination(destination, parsed.anchor) &&
-        !classes.includes("secret")
+        !classes.includes("spoiler")
     )
-        classes.push("secret");
+        classes.push("spoiler");
     const fields = [
         attrs?.id ? `#${attrs.id}` : "",
         ...classes.map((value) => `.${value}`),

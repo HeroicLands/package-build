@@ -37,7 +37,7 @@ describe("fenced div boundaries", () => {
             {
                 line: 1,
                 column: 1,
-                message: "secret block needs a closing ::: line",
+                message: "spoiler block needs a closing ::: line",
                 rule: "content.block-unclosed",
             },
         ]);
@@ -71,11 +71,11 @@ describe("fenced div boundaries", () => {
 
 describe("command boundary validation", () => {
     it.each([
-        [":::secret\nHidden.\n", "secret block needs a closing ::: line", 1],
+        [":::secret\nHidden.\n", "spoiler block needs a closing ::: line", 1],
         ["::: {.group}\nText.\n", "div block needs a closing ::: line", 1],
         [":::\nText.\n", "div block needs a closing ::: line", 1],
         ["> [!BOGUS]\n> Advice.\n", "unknown alert type BOGUS", 3],
-        [LAZY, "secret block needs a closing ::: line", 1],
+        [LAZY, "spoiler block needs a closing ::: line", 1],
     ])("markdown refuses malformed source: %s", async (body, message, column) => {
         const file = write("example.md", FRONT + body);
         const result = await lintMarkdown(root, { paths: ["example.md"] });
@@ -91,9 +91,9 @@ describe("command boundary validation", () => {
         );
     });
     it.each([
-        [":::secret\n\n:::\n", "secret block is empty"],
+        [":::secret\n\n:::\n", "spoiler block is empty"],
         [":::secret {onclick=run}\nBody.\n:::\n", "event handler"],
-        [":::secret\n:::secret\nBody.\n:::\n:::\n", "nested secret"],
+        [":::secret\n:::secret\nBody.\n:::\n:::\n", "nested spoiler"],
         [":::secret\n# Page\n:::\n", "heading that starts a page"],
         ["> [!NOTE]\n", "needs a body"],
         ["> [!NOTE\n", "brackets"],
@@ -198,7 +198,7 @@ pdf: { books: [{ id: core, title: Demo, document: book.yaml }] }
                 const output = result.stdout + result.stderr;
                 expect(result.status, output).toBe(1);
                 expect(output).toContain(
-                    "assets/content/example.md:9:1: error: secret block needs a closing ::: line",
+                    "assets/content/example.md:9:1: error: spoiler block needs a closing ::: line",
                 );
                 expect(output).toContain(
                     "assets/content/div.md:9:1: error: div block needs a closing ::: line",

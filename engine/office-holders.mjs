@@ -13,10 +13,10 @@ import { HOLDER_FIELDS, OFFICE_FIELDS } from "./standing-terms.mjs";
 import { isNoteRecord } from "./index-records.mjs";
 import { isAddressTuple } from "./address.mjs";
 import {
-    isSecretStanding,
+    isSpoilerStanding,
     officeRoster,
     readStandings,
-    secretBodies,
+    spoilerBodies,
     standingOffices,
 } from "./standings.mjs";
 
@@ -50,7 +50,7 @@ export function officeBodyKey(tuple) {
  *
  * Offices keep the body's declared order; holders are ordered by name.
  *
- * A membership marked `secret: true` counts only for the `all` audience, so a
+ * A membership marked `spoiler: true` counts only for the `all` audience, so a
  * public list omits a secret holder.
  *
  * @param {object[]} records - Content-index records; only note records are
@@ -69,7 +69,7 @@ export function officeHolders(records, audience = "public") {
         for (const { body, standing } of readStandings(record.data?.affiliations).entries) {
             const key = isAddressTuple(body) ? officeBodyKey(body) : "";
             if (!key || !mapping(standing)) continue;
-            if (audience === "public" && isSecretStanding(standing)) continue;
+            if (audience === "public" && isSpoilerStanding(standing)) continue;
             const offices = named.get(key) ?? new Map();
             for (const office of standingOffices(standing)) {
                 const holders = offices.get(office) ?? [];
@@ -113,9 +113,9 @@ function renderOwnAddress(note, index) {
 }
 
 /** Whether a being's membership in the body at `own` is marked secret. */
-function holdsSecretly(being, own, index) {
+function holdsAsSpoiler(being, own, index) {
     if (!own) return false;
-    return secretBodies(being?.data?.affiliations, {
+    return spoilerBodies(being?.data?.affiliations, {
         package: index?.contentPackage,
         types: index?.types,
         packages: index?.packages,
@@ -218,14 +218,14 @@ export function checkDatedOffices(note, { index } = {}) {
                                 "affiliation.office-holder-unresolved",
                             ),
                         );
-                    else if (holdsSecretly(target.fm ?? target, own, index))
+                    else if (holdsAsSpoiler(target.fm ?? target, own, index))
                         findings.push(
                             at(
                                 [...rowPath, "being"],
                                 `office ${office} names holder ${row.being}, whose membership in ` +
-                                    "this body is marked `secret: true`; a roster in the spoiler-free view " +
+                                    "this body is marked `spoiler: true`; a roster in the spoiler-free view " +
                                     "would list it",
-                                "affiliation.office-holder-secret",
+                                "affiliation.office-holder-spoiler",
                             ),
                         );
                     else if ((target.fm ?? target).data?.died != null && row.end == null)

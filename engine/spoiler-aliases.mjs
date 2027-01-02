@@ -11,11 +11,11 @@
  *
  * | Mark | Spelling | Read as |
  * | --- | --- | --- |
- * | a block | `:::spoiler` | `:::secret` |
- * | a class on a heading, a span, a div or a link | `.spoiler` | `.secret` |
- * | a reference, standing or item flag | `spoiler: true` | `secret: true` |
+ * | a block | `:::secret` | `:::spoiler` |
+ * | a class on a heading, a span, a div or a link | `.secret` | `.spoiler` |
+ * | a reference, standing or item flag | `secret: true` | `spoiler: true` |
  *
- * Each parser maps the `spoiler` spelling to the `secret` name at the
+ * Each parser maps the `secret` spelling to the `spoiler` name at the
  * point it reads the text. Every check and every surface downstream sees one
  * name, so a note renders the same bytes whichever spelling it uses.
  *
@@ -38,10 +38,10 @@ export const SECRET = "secret";
  * The class a parser records for an authored class name.
  *
  * @param {string} name - A class as written, without its leading dot.
- * @returns {string} `secret` for `spoiler`, the name itself otherwise.
+ * @returns {string} `spoiler` for `secret`, the name itself otherwise.
  */
 export function spoilerClass(name) {
-    return name === SPOILER ? SECRET : name;
+    return name === SECRET ? SPOILER : name;
 }
 
 /** Whether a value is a plain YAML map. */
@@ -98,8 +98,8 @@ function leadsToFlag(at) {
     );
 }
 
-/** The flag maps {@link normalizeFlag} built from a `spoiler` key. */
-const SPELLED_SPOILER = new WeakSet();
+/** The flag maps {@link normalizeFlag} built from a legacy `secret` key. */
+const SPELLED_SECRET = new WeakSet();
 
 /**
  * The key an author wrote for a flag map's flag, for a message that names it.
@@ -109,32 +109,29 @@ const SPELLED_SPOILER = new WeakSet();
  *   all, and `secret` when the author wrote only `secret`.
  */
 export function writtenFlagKey(map) {
-    if (SPELLED_SPOILER.has(map)) return SPOILER;
+    if (SPELLED_SECRET.has(map)) return SECRET;
     return isMap(map) && Object.hasOwn(map, SECRET) ? SECRET : SPOILER;
 }
 
 /**
- * A flag map with its scalar `spoiler` key read as `secret`, in the position
+ * A flag map with its scalar `secret` key read as `spoiler`, in the position
  * the key was written in.
  *
- * A map that carries both keys holds one `secret` key where the first of the
+ * A map that carries both keys holds one `spoiler` key where the first of the
  * two stood. Its value is `true` when either key is `true`, and the `secret`
  * value otherwise; lint reports the pair when the two values differ.
  */
 function normalizeFlag(value) {
     if (!isMap(value) || value instanceof Date) return value;
-    if (!Object.hasOwn(value, SPOILER) || !isScalar(value[SPOILER])) return value;
-    const flag =
-        !Object.hasOwn(value, SECRET) ? value[SPOILER]
-        : value[SECRET] === true || value[SPOILER] === true ? true
-        : value[SECRET];
+    if (!Object.hasOwn(value, SECRET) || !isScalar(value[SECRET])) return value;
+    const flag = value[SECRET] === true || value[SPOILER] === true ? true : value[SECRET];
     const out = {};
     for (const [key, entry] of Object.entries(value)) {
         if (key === SPOILER || key === SECRET) {
-            if (!Object.hasOwn(out, SECRET)) out[SECRET] = flag;
+            if (!Object.hasOwn(out, SPOILER)) out[SPOILER] = flag;
         } else out[key] = entry;
     }
-    SPELLED_SPOILER.add(out);
+    if (!Object.hasOwn(value, SPOILER)) SPELLED_SECRET.add(out);
     return out;
 }
 
@@ -177,14 +174,14 @@ function flagMaps(data) {
 }
 
 /**
- * Parsed frontmatter with every `spoiler` spelling read as its `secret` name.
+ * Parsed frontmatter with every legacy `secret` spelling read as `spoiler`.
  *
- * A scalar `spoiler` key in a map of {@link SPOILER_FLAG_PATHS} is read as
- * `secret`, so `{ref: …, spoiler: true}` is `{ref: …, secret: true}`. Every
+ * A scalar `secret` key in a map of {@link SPOILER_FLAG_PATHS} is read as
+ * `spoiler`, so `{ref: …, secret: true}` is `{ref: …, spoiler: true}`. Every
  * other map keeps its keys as written.
  *
  * @param {unknown} data - Frontmatter as YAML parses it.
- * @returns {unknown} The same value when it has no `spoiler` spelling;
+ * @returns {unknown} The same value when it has no legacy spelling;
  *   otherwise a copy, with only the containers on a changed path copied.
  */
 export function normalizeSpoilerFrontmatter(data) {

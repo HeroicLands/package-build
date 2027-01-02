@@ -11,7 +11,7 @@ export const FRONTMATTER_RULES = ownedBy(
     ["lint"],
     [
         {
-            code: "frontmatter.gm-secret-markup",
+            code: "frontmatter.gm-spoiler-markup",
             description: "A GM note does not contain spoiler markup.",
         },
         {

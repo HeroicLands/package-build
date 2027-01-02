@@ -8,7 +8,9 @@ import { describe, expect, it } from "vitest";
 import {
     createDiagnosticRuleRegistry,
     createExceptionTracker,
+    SPOILER_RULE_ALIASES,
 } from "../engine/diagnostic-rules.mjs";
+import { createPackageDiagnosticRuleRegistry } from "../engine/rule-registry.mjs";
 
 const definitions = [
     { code: "settlement.urban-share", description: "Checks the share of urban population." },
@@ -17,6 +19,14 @@ const definitions = [
 ];
 
 describe("diagnostic rule registry", () => {
+    it("accepts every legacy spoiler rule as an alias with the same owners", () => {
+        const rules = createPackageDiagnosticRuleRegistry();
+        for (const [legacy, canonical] of Object.entries(SPOILER_RULE_ALIASES)) {
+            expect(rules.has(legacy)).toBe(true);
+            expect(rules.owners(legacy)).toEqual(rules.owners(canonical));
+            expect(rules.waivable(legacy)).toBe(rules.waivable(canonical));
+        }
+    });
     it("rejects duplicate, malformed and undocumented codes", () => {
         expect(() => createDiagnosticRuleRegistry([...definitions, definitions[0]])).toThrow(
             /duplicate/i,
@@ -40,6 +50,28 @@ describe("diagnostic rule registry", () => {
 });
 
 describe("exception tracker", () => {
+    it("honors a legacy secret rule waiver for the canonical spoiler finding", () => {
+        const rules = createPackageDiagnosticRuleRegistry();
+        const tracker = createExceptionTracker({
+            rules,
+            contentPackage: "demo",
+            entries: [
+                {
+                    rule: "content.secret-reference-key",
+                    address: "place-arden",
+                    reason: "Known exception",
+                },
+            ],
+        });
+        tracker.registerNotes(["demo-note-place-arden"]);
+        expect(
+            tracker.suppress({
+                rule: "content.spoiler-reference-key",
+                address: "demo-note-place-arden",
+            }),
+        ).toBe(true);
+        expect(tracker.audit()).toEqual([]);
+    });
     const rules = createDiagnosticRuleRegistry(definitions);
     it("checks the same matches without consuming or changing the audit", () => {
         const tracker = createExceptionTracker({

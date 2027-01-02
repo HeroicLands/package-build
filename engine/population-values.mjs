@@ -5,15 +5,15 @@
  */
 
 import { fitsKind } from "./data-keys.mjs";
-import { publicStandings, secretBodies, readStandings, isSecretStanding } from "./standings.mjs";
+import { publicStandings, spoilerBodies, readStandings, isSpoilerStanding } from "./standings.mjs";
 import { AddressEntries } from "./address-values.mjs";
 import { isAddressTuple, parseAddress, renderAddress, readCanonicalKey } from "./address.mjs";
 import { PUBLIC_CULTURE } from "./index-records.mjs";
 import {
-    hasPrivateMarker,
+    hasSpoilerMarker,
     publicLocationReferences,
     publicSystemSkillReferences,
-} from "./secret-references.mjs";
+} from "./spoiler-references.mjs";
 
 /** @typedef {{actual: number|string|null, apparent?: number|string|null}} Population */
 /** @typedef {{actual: number|null, apparent: number|null}} ProjectedPopulation */
@@ -72,7 +72,7 @@ function publicSocialTies(ties, affiliations, contentPackage) {
         system: "note",
         types: new Set(["being", "affiliation"]),
     };
-    const hidden = secretBodies(affiliations, context);
+    const hidden = spoilerBodies(affiliations, context);
     if (!hidden.size) return ties;
     const hiddenShortcodes = new Set(
         [...hidden].map((address) => readCanonicalKey(address)?.shortcode),
@@ -80,7 +80,7 @@ function publicSocialTies(ties, affiliations, contentPackage) {
     const ambiguousShortcodes = new Set();
     if (!contentPackage) {
         for (const { body, standing } of readStandings(affiliations).entries) {
-            if (!isSecretStanding(standing) || isAddressTuple(body) || readCanonicalKey(body))
+            if (!isSpoilerStanding(standing) || isAddressTuple(body) || readCanonicalKey(body))
                 continue;
             const tuple = parseAddress(
                 body,
@@ -140,7 +140,7 @@ export function projectPopulationFrontmatter(fm, audience = "public", options = 
     }
     if (audience === "public")
         for (const key of ["government", "seat"])
-            if (hasPrivateMarker(data[key])) delete projected[key];
+            if (hasSpoilerMarker(data[key])) delete projected[key];
     for (const key of ["population", "territorial_population"]) {
         if (Object.hasOwn(data, key)) projected[key] = projectPopulation(data[key], audience);
     }
@@ -166,7 +166,7 @@ export function projectPopulationFrontmatter(fm, audience = "public", options = 
                 return { ...row, population: projectPopulation(row.population, audience) };
             });
     // The seat row names the secret seat when the seat itself is withheld.
-    if (audience === "public" && hasPrivateMarker(data.seat)) delete visible.seatRow;
+    if (audience === "public" && hasSpoilerMarker(data.seat)) delete visible.seatRow;
     return { ...visible, data: projected };
 }
 

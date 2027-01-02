@@ -15,7 +15,7 @@
  * **Governed places** sections — see {@link module:engine/derived-sections}.
  * @module
  */
-import { referenceValue } from "./secret-references.mjs";
+import { referenceValue } from "./spoiler-references.mjs";
 import { isGmNote } from "./note-vocabulary.mjs";
 import { fitsKind } from "./data-keys.mjs";
 import { populationActual } from "./population-values.mjs";

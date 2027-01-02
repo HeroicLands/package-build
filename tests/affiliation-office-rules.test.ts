@@ -75,14 +75,14 @@ it("keeps an office roster from showing spoiler membership even under an excepti
         addressHit: () => target,
     };
     expect(checkDatedOffices(note, { index }).map((f) => f.rule)).toContain(
-        "affiliation.office-holder-secret",
+        "affiliation.office-holder-spoiler",
     );
     const tracker = createExceptionTracker({
         rules: createDiagnosticRuleRegistry(AFFILIATION_OFFICE_RULES),
         contentPackage: "sample",
         entries: [
             {
-                rule: "affiliation.office-holder-secret",
+                rule: "affiliation.office-holder-spoiler",
                 address: "affiliation-guild",
                 reason: "Documented",
             },
@@ -95,7 +95,7 @@ it("keeps an office roster from showing spoiler membership even under an excepti
         references: true,
     });
     expect(result.findings).toContainEqual(
-        expect.objectContaining({ rule: "affiliation.office-holder-secret", address }),
+        expect.objectContaining({ rule: "affiliation.office-holder-spoiler", address }),
     );
     expect(tracker.audit()).toContainEqual({ index: 0, kind: "unused-exception" });
     const permissive = {
@@ -111,7 +111,7 @@ it("keeps an office roster from showing spoiler membership even under an excepti
             references: true,
         }).findings,
     ).toContainEqual(
-        expect.objectContaining({ rule: "affiliation.office-holder-secret", address }),
+        expect.objectContaining({ rule: "affiliation.office-holder-spoiler", address }),
     );
 });
 
@@ -150,17 +150,17 @@ it("refuses a spoiler-free index and SQL database that list a spoiler holder eve
         contentPackage: "sample",
         entries: [
             {
-                rule: "affiliation.office-holder-secret",
+                rule: "affiliation.office-holder-spoiler",
                 address: "affiliation-guild",
                 reason: "Documented",
             },
         ],
     });
     tracker.registerNotes(["sample-note-affiliation-guild"]);
-    expect(() => serializeContentIndex(records)).toThrow("affiliation.office-holder-secret");
+    expect(() => serializeContentIndex(records)).toThrow("affiliation.office-holder-spoiler");
     await expect(
         openNotesDatabase(records, { audience: "public", exceptionTracker: tracker }),
-    ).rejects.toThrow("affiliation.office-holder-secret");
+    ).rejects.toThrow("affiliation.office-holder-spoiler");
     expect(tracker.audit()).toContainEqual({ index: 0, kind: "unused-exception" });
     const all = await openNotesDatabase(records, { audience: "all" });
     try {
@@ -239,7 +239,7 @@ it("checks dependency rosters against local spoiler members before spoiler-free 
                 audience: "public",
                 dependencies: [{ id: "other", file }],
             }),
-        ).rejects.toThrow("affiliation.office-holder-secret");
+        ).rejects.toThrow("affiliation.office-holder-spoiler");
         const complete = await openNotesDatabase([being], {
             audience: "all",
             dependencies: [{ id: "other", file }],
@@ -320,7 +320,7 @@ it("reports the actual path of a collected note when a roster lists a spoiler me
             skipDirectories: [],
         });
         expect(() => serializeContentIndex(records)).toThrow(
-            /Guild\.md: error:.*affiliation\.office-holder-secret/,
+            /Guild\.md: error:.*affiliation\.office-holder-spoiler/,
         );
         const publicSections = lexicalSectionsFor(records, records);
         const allSections = lexicalSectionsFor(records, records, { audience: "all" });

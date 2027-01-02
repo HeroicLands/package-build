@@ -43,7 +43,7 @@ import { isAddressTuple } from "./address.mjs";
 import { AddressEntries, AddressLink } from "./address-values.mjs";
 import { ASSET_TYPE_NAMES } from "./asset-types.mjs";
 import { addressPositions } from "./note-addresses.mjs";
-import { isSecretReference } from "./secret-references.mjs";
+import { isSpoilerReference } from "./spoiler-references.mjs";
 
 /**
  * The values at a declared path, expanding `*` over a list's entries or a
@@ -85,7 +85,7 @@ function collect(value, out) {
         for (const entry of value.entries) out.push(entry.target);
         return;
     }
-    if (isSecretReference(value)) return;
+    if (isSpoilerReference(value)) return;
     if (Array.isArray(value)) {
         for (const entry of value) collect(entry, out);
         return;

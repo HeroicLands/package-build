@@ -47,16 +47,16 @@
      reader has to be able to tell them apart. */
   --draft-link: #f2b950;
 
-  /* A note's `info`, `warn` and `secret` named blocks. Each exposes its own
+  /* A note's `info`, `warn` and `spoiler` named blocks. Each exposes its own
      property so a consuming site can retint one kind without restating the
      block's layout. Contrast-checked against the three surfaces a block's
      heading can sit on: info 7.95:1 on --bg, 7.37:1 on --bg-card, 6.46:1 on
-     --surface; warn 7.81:1 / 7.24:1 / 6.35:1; secret 8.48:1 / 7.86:1 / 6.89:1.
+     --surface; warn 7.81:1 / 7.24:1 / 6.35:1; spoiler 8.48:1 / 7.86:1 / 6.89:1.
      Three distinct hues — blue, amber, violet — so the kinds read apart by
      hue alone as well as by position. */
   --block-info:   #6fb3f2;
   --block-warn:   #e0a030;
-  --block-secret: #c3a6f0;
+  --block-spoiler: #c3a6f0;
 
   /* A footnote's marker and its back-reference. The brighter accent rather
      than --accent, because a marker is small type: --accent reaches only
@@ -1086,9 +1086,9 @@ a.tag:hover {
   font-style: italic;
 }
 
-/* ---- Named blocks (info, warn, secret) ----
+/* ---- Named blocks (info, warn, spoiler) ----
 
-   A note's `:::info`, `:::warn` and `:::secret` blocks reach the page as a
+   A note's `:::info`, `:::warn` and `:::spoiler` blocks reach the page as a
    <details> carrying the kind as its first class, with the <summary>
    repeating it alone. An author may add further classes and attributes
    beside the kind, so every selector here matches on the kind class rather
@@ -1096,7 +1096,7 @@ a.tag:hover {
 
    Each kind sets --block-accent from its own custom property, so the shared
    rule below carries the layout once and a consuming site can retint one
-   kind by redeclaring --block-info / --block-warn / --block-secret alone.
+   kind by redeclaring --block-info / --block-warn / --block-spoiler alone.
 
    Single-mode dark, deliberately, as the markers above: this theme sets no
    color-scheme, so a light-dark() value would resolve to its light half and
@@ -1104,7 +1104,7 @@ a.tag:hover {
 
 .single-content details.info,
 .single-content details.warn,
-.single-content details.secret {
+.single-content details.spoiler {
   margin: 1.5rem 0;
   padding: 0.85rem 1.1rem;
   border: 1px solid var(--border);
@@ -1121,13 +1121,13 @@ a.tag:hover {
   --block-accent: var(--block-warn);
 }
 
-.single-content details.secret {
-  --block-accent: var(--block-secret);
+.single-content details.spoiler {
+  --block-accent: var(--block-spoiler);
 }
 
 .single-content details.info > summary.info,
 .single-content details.warn > summary.warn,
-.single-content details.secret > summary.secret {
+.single-content details.spoiler > summary.spoiler {
   display: flex;
   align-items: center;
   gap: 0.6rem;
@@ -1141,7 +1141,7 @@ a.tag:hover {
 
 .single-content details.info > summary.info::-webkit-details-marker,
 .single-content details.warn > summary.warn::-webkit-details-marker,
-.single-content details.secret > summary.secret::-webkit-details-marker {
+.single-content details.spoiler > summary.spoiler::-webkit-details-marker {
   display: none;
 }
 
@@ -1150,7 +1150,7 @@ a.tag:hover {
    "this opens" across the theme rather than two. */
 .single-content details.info > summary.info::after,
 .single-content details.warn > summary.warn::after,
-.single-content details.secret > summary.secret::after {
+.single-content details.spoiler > summary.spoiler::after {
   content: "";
   width: 0.45rem;
   height: 0.45rem;
@@ -1163,19 +1163,19 @@ a.tag:hover {
 
 .single-content details.info[open] > summary.info::after,
 .single-content details.warn[open] > summary.warn::after,
-.single-content details.secret[open] > summary.secret::after {
+.single-content details.spoiler[open] > summary.spoiler::after {
   transform: translateY(0.1em) rotate(-135deg);
 }
 
 .single-content details.info[open] > summary.info,
 .single-content details.warn[open] > summary.warn,
-.single-content details.secret[open] > summary.secret {
+.single-content details.spoiler[open] > summary.spoiler {
   margin-bottom: 0.75rem;
 }
 
 .single-content details.info > :last-child,
 .single-content details.warn > :last-child,
-.single-content details.secret > :last-child {
+.single-content details.spoiler > :last-child {
   margin-bottom: 0;
 }
 
@@ -3125,8 +3125,8 @@ summary.info-sidebar-title::after {
 }
 
 /* Inline spoiler controls remain inline, with links outside the button. */
-[data-inline-secret] .inline-secret-content[hidden] { display: none !important; }
-.inline-secret-toggle {
+[data-inline-spoiler] .inline-spoiler-content[hidden] { display: none !important; }
+.inline-spoiler-toggle {
     display: inline;
     padding: 0.05em 0.35em;
     border: 1px solid currentColor;
@@ -3137,8 +3137,8 @@ summary.info-sidebar-title::after {
     font-size: 0.85em;
     cursor: pointer;
 }
-.inline-secret-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-.inline-secret-content { margin-inline-start: 0.25em; }
+.inline-spoiler-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.inline-spoiler-content { margin-inline-start: 0.25em; }
 
 /* Authored definition lists use dictionary rows; profile grids remain separate. */
 .single-body .dictionary { --indent:150px; --gap:.75em; margin:0; display:block; }

@@ -42,7 +42,7 @@ import {
 } from "./address.mjs";
 import { positionOfFrontmatterPath } from "./diagnostics.mjs";
 import { fitsKind, isPlainMap } from "./data-keys.mjs";
-import { isSecretReference, referenceValue } from "./secret-references.mjs";
+import { isSpoilerReference, referenceValue } from "./spoiler-references.mjs";
 import { seatRowOf } from "./settlement-seat.mjs";
 
 export {
@@ -607,13 +607,13 @@ export function currencyTableMarkdown(
 
     const regionOf = (polity) => {
         const data = polity.data ?? {};
-        const hidden = isSecretReference(data.seat) && audience !== "all";
+        const hidden = isSpoilerReference(data.seat) && audience !== "all";
         const row = hidden ? undefined : seatRowOf(polity, polity.package ?? contentPackage);
         // A seat that names a row sits where that row's location says.
         const seat =
             hidden ? undefined
             : row ?
-                isSecretReference(row.location) && audience !== "all" ?
+                isSpoilerReference(row.location) && audience !== "all" ?
                     undefined
                 :   referenceValue(row.location)
             :   referenceValue(data.seat);

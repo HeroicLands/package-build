@@ -6,7 +6,7 @@
 
 /** Assemble on-demand settlement calculations from one captured content session. @module */
 import { seatRowOf } from "./settlement-seat.mjs";
-import { isSecretReference, referenceValue } from "./secret-references.mjs";
+import { isSpoilerReference, referenceValue } from "./spoiler-references.mjs";
 import { fitsKind } from "./data-keys.mjs";
 import { populationActual } from "./population-values.mjs";
 import {
@@ -313,7 +313,7 @@ export function prepareSettlementInputs(
                         "data",
                         field,
                         ...(field === "parents" ? [i]
-                        : isSecretReference(record.data?.government) ? ["ref"]
+                        : isSpoilerReference(record.data?.government) ? ["ref"]
                         : []),
                     ],
                 );
@@ -355,7 +355,7 @@ export function prepareSettlementInputs(
                     file,
                     "data.seat",
                     "resolve the seat Address before determining polity membership",
-                    ["data", "seat", ...(isSecretReference(record.data.seat) ? ["ref"] : [])],
+                    ["data", "seat", ...(isSpoilerReference(record.data.seat) ? ["ref"] : [])],
                 );
             }
         }

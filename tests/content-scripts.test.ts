@@ -349,7 +349,7 @@ const BAD: Array<[string, string, string[]]> = [
     [
         "a reserved key on a secret block",
         [":::secret {font=mono}", "Ka tor.", ":::"].join("\n"),
-        ["1:12: `font=` is read on a span, a div or a verse div, not on a secret block"],
+        ["1:12: `font=` is read on a span, a div or a verse div, not on a spoiler block"],
     ],
 ];
 

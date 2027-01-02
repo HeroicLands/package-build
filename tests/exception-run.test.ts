@@ -41,6 +41,30 @@ describe("package diagnostic registry", () => {
 });
 
 describe("exception run", () => {
+    it("applies a legacy spoiler waiver during a coordinated run", () => {
+        const run = createExceptionRun({
+            runId: createExceptionRunId(),
+            contentPackage: "demo",
+            entries: [
+                {
+                    rule: "content.secret-reference-key",
+                    address: "place-arden",
+                    reason: "Known exception",
+                },
+            ],
+            stages: ["lint"],
+        });
+        const lint = run.stage("lint");
+        lint.registerNotes(["demo-note-place-arden"]);
+        expect(
+            lint.suppress({
+                rule: "content.spoiler-reference-key",
+                address: "demo-note-place-arden",
+            }),
+        ).toBe(true);
+        lint.finish();
+        expect(run.finalize().counts).toEqual([1]);
+    });
     it("enforces guard ownership at capture and leaves the entries of an absent guard unaudited", () => {
         const entries = [
             { rule: "settlement.urban-share", address: "place-town", reason: "Town." },

@@ -1473,7 +1473,7 @@ packs:
   - { name: gm-journals, type: JournalEntry, label: GM Journals, private: true }
 ```
 
-> `Secret relationships and population facts require one JournalEntry destination; configure a unique system-neutral pack or an eligible default.`
+> `Spoiler relationships and population facts require one JournalEntry destination; configure a unique system-neutral pack or an eligible default.`
 
 When private packs exist but do not provide a unique destination, the diagnostic
 names a `private pack`. A secret government or seat whose target cannot be
@@ -2733,7 +2733,7 @@ An exception for `settlement.urban-share` does not suppress a separate
 names the particular rule whose finding it covers.
 
 Some rules cannot be waived: the rules that keep a secret out of published
-output, such as `see-also.address-secret` and `content.secret-heading-no-page`,
+output, such as `see-also.address-spoiler` and `content.spoiler-heading-no-page`,
 or keep incomplete output from publishing, the rules that check the
 exceptions themselves, and the rules raised only while loading the
 configuration or by commands outside the content stages and the repository

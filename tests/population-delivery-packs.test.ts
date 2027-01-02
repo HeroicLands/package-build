@@ -223,7 +223,7 @@ it.each([false, true])(
                 );
                 expect(entry).toBeDefined();
                 const html = entry.pages.map((page) => page.text.content).join("\n");
-                expect(html).toMatch(/<section class="secret"/);
+                expect(html).toMatch(/<section class="spoiler secret"/);
                 expect(html).not.toMatch(/<section class="[^"]*\brevealed\b/);
                 expect(html).toContain(hidden);
                 expect(html).toContain(relation);
@@ -235,7 +235,7 @@ it.each([false, true])(
                     );
                 else expect(html).toContain(targetName);
                 const playerHtml = html.replace(
-                    /<section class="secret"[^>]*>[\s\S]*?<\/section>/g,
+                    /<section class="spoiler secret"[^>]*>[\s\S]*?<\/section>/g,
                     "",
                 );
                 expect(playerHtml).not.toContain(hidden);
@@ -362,7 +362,7 @@ it.each(["gm", "private-default"])(
             const html = supplement.pages.map((page) => page.text.content).join("\n");
             expect(html).toContain("Seat");
             expect(html).toContain("vale");
-            if (mode === "gm") expect(html).toMatch(/<section class="secret"/);
+            if (mode === "gm") expect(html).toMatch(/<section class="spoiler secret"/);
         } finally {
             await session.dispose();
             tree.close();

@@ -84,7 +84,8 @@ import {
 import { AddressEntries, AddressLink } from "./address-values.mjs";
 import { resolveEventReference } from "./note-events.mjs";
 import { addressPositions, parseNoteOrAsset } from "./note-addresses.mjs";
-import { isSecretReference } from "./secret-references.mjs";
+import { isSpoilerReference } from "./spoiler-references.mjs";
+import { normalizeSpoilerFrontmatter } from "./spoiler-aliases.mjs";
 import { authoredFields } from "./field-spec.mjs";
 import {
     inBlockKey,
@@ -954,7 +955,7 @@ export function systemAddressFindings(note, { index, schemas, systems } = {}) {
                     type: position.type,
                     types: index.types,
                 };
-                const secret = position.secretReference && isSecretReference(item.value);
+                const secret = position.secretReference && isSpoilerReference(item.value);
                 const value = secret ? item.value.ref : item.value;
                 if (
                     index.config &&
@@ -1543,7 +1544,8 @@ export function lintNote(
 ) {
     const settlementPopulation = normalizeSettlementPopulation(authoredPopulation, fail);
     const findings = [];
-    const fm = note.fm ?? {};
+    const fm = normalizeSpoilerFrontmatter(note.fm ?? {});
+    note = { ...note, fm };
     const ownAddress =
         note.address == null ?
             null
@@ -1560,11 +1562,11 @@ export function lintNote(
         const collectBlocks = (source, offset = 0) => {
             const lines = source.split("\n");
             for (const block of scanBlocks(source).blocks) {
-                if (block.name === "secret" || block.classes.includes("secret"))
+                if (block.name === "spoiler" || block.classes.includes("spoiler"))
                     positions.push({
                         line: bodyLine + offset + block.start,
                         column: lines[block.start].indexOf(":::") + 1,
-                        construct: "secret block",
+                        construct: "spoiler block",
                     });
                 if (block.end > block.start + 1)
                     collectBlocks(
@@ -1575,22 +1577,22 @@ export function lintNote(
         };
         collectBlocks(body);
         for (const heading of scanHeadingAttributes(body, bodyLine).headings)
-            if (heading.classes.includes("secret"))
+            if (heading.classes.includes("spoiler"))
                 positions.push({
                     line: heading.line,
                     column: body.split("\n")[heading.line - bodyLine].indexOf("#") + 1,
-                    construct: "secret heading",
+                    construct: "spoiler heading",
                 });
         for (const span of scanSpans(body).spans)
             if (
                 span.attrs.some(
-                    ([key, value]) => key === "class" && value.split(/\s+/).includes("secret"),
+                    ([key, value]) => key === "class" && value.split(/\s+/).includes("spoiler"),
                 )
             )
                 positions.push({
                     line: bodyLine + span.line - 1,
                     column: span.column,
-                    construct: "secret span",
+                    construct: "spoiler span",
                 });
         for (const position of positions.sort((a, b) => a.line - b.line || a.column - b.column))
             findings.push({
@@ -1598,7 +1600,7 @@ export function lintNote(
                 line: position.line,
                 column: position.column,
                 severity: "error",
-                ...ruleFields("frontmatter.gm-secret-markup"),
+                ...ruleFields("frontmatter.gm-spoiler-markup"),
                 message: `${position.construct} in a note tagged \`gm\`; the whole note is a spoiler, so remove the markup and keep its text`,
             });
     }

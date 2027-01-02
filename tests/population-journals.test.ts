@@ -338,7 +338,7 @@ it("renders spoiler location references inside the ordinary journal's spoiler se
     );
     expect(written).toHaveLength(1);
     const html = written[0].pages[0].text.content;
-    expect(html).toContain('class="secret"');
+    expect(html).toContain('class="spoiler secret"');
     expect(html).toContain("demo-note-place-hiddenhome");
     expect(html).toContain("demo-note-place-hiddenhold");
 });
@@ -414,7 +414,7 @@ it.each([true, false])(
         );
         expect(written).toHaveLength(1);
         const html = written[0].pages[0].text.content;
-        expect(html).toContain('class="secret"');
+        expect(html).toContain('class="spoiler secret"');
         expect(html).toContain("mastery 62");
         expect(html).toContain("demo-sohl-skill-hidden");
     },

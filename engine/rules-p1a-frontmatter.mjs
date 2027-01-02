@@ -532,12 +532,12 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
         description: "A cited population figure matches the figure on the place's own note.",
     },
     {
-        code: "population.secret-relation-unresolved",
+        code: "population.spoiler-relation-unresolved",
         waivable: false,
         description: "A relationship marked as a spoiler names a target that resolves.",
     },
     {
-        code: "population.secret-journal-destination",
+        code: "population.spoiler-journal-destination",
         waivable: false,
         description:
             "Relationships and population facts marked as spoilers have one journal destination.",

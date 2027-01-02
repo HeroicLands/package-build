@@ -4099,9 +4099,7 @@ one of them a status:
 | `engine/script-emphasis`                  | internal  |
 | `engine/script-font-delivery`             | internal  |
 | `engine/script-fonts`                     | internal  |
-| `engine/secret-mentions`                  | internal  |
-| `engine/secret-reference-terms`           | internal  |
-| `engine/secret-references`                | supported |
+| `engine/secret-references`                | internal  |
 | `engine/see-also`                         | supported |
 | `engine/seeded-draw`                      | internal  |
 | `engine/settlement-authoring`             | internal  |
@@ -4143,7 +4141,10 @@ one of them a status:
 | `engine/social-tie-terms`                 | internal  |
 | `engine/social-ties`                      | internal  |
 | `engine/spoiler-aliases`                  | internal  |
+| `engine/spoiler-mentions`                 | internal  |
 | `engine/spoiler-migrate`                  | internal  |
+| `engine/spoiler-reference-terms`          | internal  |
+| `engine/spoiler-references`               | internal  |
 | `engine/spoiler-spellings`                | internal  |
 | `engine/sql-memory-limit`                 | internal  |
 | `engine/sql-tables`                       | internal  |
@@ -4233,11 +4234,11 @@ accessible cue identify the reveal interaction. Native Foundry secret sections
 keep their separate controls. Book rendering discards inline `.spoiler` classes
 and prints their content normally, retaining emphasis, links, anchors and a
 name's first-use bold. Book secret sections and fences retain their visible labelled
-boxes. The span parser's opaque source tokens retain a `secret` boolean from
+boxes. The span parser's opaque source tokens carry a `spoiler` boolean from
 their parsed classes for preview presentation.
-`collectAnchors` includes `secret: true` on secret anchors for destination
-presentation. Block and heading secrecy retain their separate scope and
-Foundry permission handling.
+`collectAnchors` includes `spoiler: true` on spoiler anchors for destination
+presentation, alongside the `secret: true` compatibility field. Blocks and
+headings retain their separate scopes.
 
 `scanFigures` retains `line` (1-based caption line), `bodyStart`/`bodyEnd` (0-based, exclusive-end target range), and `close` (last consumed target line), plus caption attributes, kind, label and number. Unnumbered captions have an empty label and consume no number. `collectAnchors` discovers heading, caption, div, poem and span identifiers; `markupAnchorFindings(body)` reports collisions involving non-page identifiers; Foundry maps non-page anchors to the actual containing page UUID. An unnumbered `ref` requires `show="title"` or `show="full"`. The `form` spelling is also accepted.
 
@@ -5032,20 +5033,20 @@ notes against local notes, and check artwork eligibility for the intended output
 The [artwork authoring guide](authoring/assets.md#artwork-archives) describes the
 cache locations, disk requirements, multipart pins, reuse and pruning.
 
-### `engine/secret-references` — private reference identities
+### `engine/spoiler-references` — spoiler reference identities
 
-Import `isSecretReference` and `referenceValue` from `@heroiclands/package-build/engine/secret-references`. The predicate recognizes the closed `{ref, secret: true}` shape, which is how the engine reads an authored `{ref, spoiler: true}`; field validation checks Address syntax, target type and resolution. `referenceValue(value)` reads the actual Address without changing the source and leaves ordinary Address, null and undefined inputs intact.
+Import `isSpoilerReference` and `referenceValue` from `@heroiclands/package-build/engine/spoiler-references`. The predicate recognizes the decoded `{ref, spoiler: true}` shape and the legacy `{ref, secret: true}` shape; field validation checks Address syntax, target type and resolution. `referenceValue(value)` reads the actual Address without changing the source and leaves ordinary Address, null and undefined inputs intact. The `engine/secret-references` path and the `hasPrivateMarker` name remains an alias.
 
-Keep wrappers in captured records and all-audience frontmatter. Apply `projectPopulationFrontmatter` for public output; it removes secret government and seat properties. Use `referenceValue` only where an actual identity is required. `publishedIndexRecords` excludes foreign picture rows. `serializeContentIndex` serializes the supplied selection and projects its public fields; callers publishing an index select records with `publishedIndexRecords` first. Private SQL and native seat reduction unwrap at their own output boundaries.
+Keep wrappers in captured records and all-audience frontmatter. Apply `projectPopulationFrontmatter` for public output; it removes spoiler government and seat properties. Use `referenceValue` only where an actual identity is required. `publishedIndexRecords` excludes foreign picture rows. `serializeContentIndex` serializes the supplied selection and projects its public fields; callers publishing an index select records with `publishedIndexRecords` first. GM-audience SQL and native seat reduction unwrap at their own output boundaries.
 
 | Export                        | Signature                                                         | Returns   | Use it when                                                                                                                                                      |
 | ----------------------------- | ----------------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `isSecretReference`           | `isSecretReference(value)`                                        | `boolean` | Recognize a complete secret government or seat wrapper; contextual Address validation remains separate.                                                          |
-| `referenceValue`              | `referenceValue(value)`                                           | `any`     | Read the actual reference without changing captured source or its secrecy marker.                                                                                |
-| `hasPrivateMarker`            | `hasPrivateMarker(value)`                                         | `boolean` | Detect a private reference, including malformed wrappers.                                                                                                        |
-| `publicLocationReferences`    | `publicLocationReferences(data)`                                  | `object`  | Remove private home and settlement location references from public data.                                                                                         |
-| `authoredItemIndex`           | `authoredItemIndex(entries, index)`                               | `number`  | Find a visible item’s zero-based position in the authored list after filtering private entries. For an unfiltered list, the function returns the supplied index. |
-| `publicItemReferences`        | `publicItemReferences(value, hiddenKeys?)`                        | `unknown` | Filter private item references and hidden keys from a list.                                                                                                      |
-| `publicSystemSkillReferences` | `publicSystemSkillReferences(fm, { system, authoredItems } = {})` | `object`  | Filter private skill references for a public audience.                                                                                                           |
+| `isSpoilerReference`          | `isSpoilerReference(value)`                                       | `boolean` | Recognize a complete spoiler government or seat wrapper; contextual Address validation remains separate.                                                         |
+| `hasSpoilerMarker`            | `hasSpoilerMarker(value)`                                         | `boolean` | Detect a spoiler reference, including malformed wrappers.                                                                                                        |
+| `referenceValue`              | `referenceValue(value)`                                           | `any`     | Read the actual reference without changing captured source or its spoiler marker.                                                                                |
+| `publicLocationReferences`    | `publicLocationReferences(data)`                                  | `object`  | Remove spoiler home and settlement location references from public data.                                                                                         |
+| `authoredItemIndex`           | `authoredItemIndex(entries, index)`                               | `number`  | Find a visible item’s zero-based position in the authored list after filtering spoiler entries. For an unfiltered list, the function returns the supplied index. |
+| `publicItemReferences`        | `publicItemReferences(value, hiddenKeys?)`                        | `unknown` | Filter spoiler item references and hidden keys from a list.                                                                                                      |
+| `publicSystemSkillReferences` | `publicSystemSkillReferences(fm, { system, authoredItems } = {})` | `object`  | Filter spoiler skill references for a public audience.                                                                                                           |
 
-Player Foundry journal and book SQL infers content fields from public records only. A field present only on GM-tagged records is absent from that inferred schema, so a query naming it receives the ordinary missing-column error. Website SQL includes GM-tagged records. Declared government and seat output columns remain scalar: withheld values are SQL null. An empty public corpus retains the basic identity columns with no rows. Private backing records are never loaded into a public connection.
+Player Foundry journal and book SQL infers content fields from public records only. A field present only on GM-tagged records is absent from that inferred schema, so a query naming it receives the ordinary missing-column error. Website SQL includes GM-tagged records. Declared government and seat output columns remain scalar: withheld values are SQL null. An empty public corpus retains the basic identity columns with no rows. GM-audience backing records are not loaded into a public connection.

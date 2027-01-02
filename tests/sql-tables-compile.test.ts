@@ -224,7 +224,7 @@ describe("a `sql` content table, compiled", () => {
     });
 
     it("compiles the guide's GM passage into a Foundry secret section", () => {
-        expect(page).toContain('<section class="secret"');
+        expect(page).toContain('<section class="spoiler secret"');
         expect(page).toContain("hidden path through the reeds");
         expect(page).not.toContain(":::secret");
     });

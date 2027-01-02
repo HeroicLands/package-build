@@ -29,7 +29,7 @@
  */
 
 import { isAddressTuple } from "../engine/address.mjs";
-import { isSecretReference } from "../engine/secret-references.mjs";
+import { isSpoilerReference } from "../engine/spoiler-references.mjs";
 import { validateCraftExpense } from "./craft-expense.mjs";
 import { combatManeuverFindings } from "./combat-maneuver-shape.mjs";
 import { WEAPON_CATEGORIES } from "./weapon-categories.mjs";
@@ -208,7 +208,7 @@ const ADDRESS_LIST = Object.freeze({
         : [raw]
         )
             .map((entry) =>
-                isAddressTuple(entry) || isSecretReference(entry) ?
+                isAddressTuple(entry) || isSpoilerReference(entry) ?
                     entry
                 :   String(entry ?? "").trim(),
             )

@@ -167,7 +167,7 @@ function bodyAnchors(body) {
     const anchors = new Map();
     if (typeof body !== "string" || !body.includes("#")) return anchors;
     for (const anchor of collectAnchors(body))
-        if (!anchor.secret && LINKABLE_ID.test(anchor.slug))
+        if (!anchor.spoiler && !anchor.secret && LINKABLE_ID.test(anchor.slug))
             anchors.set(slugify(anchor.slug), anchor.slug);
     return anchors;
 }

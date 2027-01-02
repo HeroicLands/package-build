@@ -44,7 +44,7 @@ export const CONTENT_BLOCK_RULES = ownedBy(PIPELINE_STAGES, [
     { code: "content.block-unknown", description: "A named block is recognized." },
     { code: "content.block-nested-unsupported", description: "A block permits its nested block." },
     {
-        code: "content.block-nested-secret",
+        code: "content.block-nested-spoiler",
         waivable: false,
         description: "A spoiler block does not contain another spoiler block.",
     },

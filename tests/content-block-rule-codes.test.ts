@@ -10,7 +10,7 @@ describe("block diagnostic rules", () => {
     it.each([
         [":::secret\n\n:::", "content.block-empty", 1],
         [":::unknown\nBody\n:::", "content.block-unknown", 1],
-        [":::secret\nOuter\n:::secret\nInner\n:::\n:::", "content.block-nested-secret", 3],
+        [":::secret\nOuter\n:::secret\nInner\n:::\n:::", "content.block-nested-spoiler", 3],
         [":::secret title=hidden\nBody\n:::", "content.block-attributes-braces", 1],
         [":::secret\nBody", "content.block-unclosed", 1],
         [":::secret\n# Heading\nBody\n:::", "content.block-page-heading", 2],

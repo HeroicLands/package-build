@@ -98,7 +98,7 @@ import { checkCalendarNote, checkWorldFacts } from "./calendar-notes.mjs";
 // question, asked the way `checkPlace` and `checkCalendarNote` are.
 import { checkBeingAge } from "./being-age.mjs";
 import { checkSocialTies } from "./social-ties.mjs";
-import { checkSecretMentions } from "./secret-mentions.mjs";
+import { checkSpoilerMentions } from "./spoiler-mentions.mjs";
 import { checkStandings } from "./standings.mjs";
 import {
     OFFICE_FIELDS,
@@ -129,7 +129,7 @@ import { checkScenarioIds } from "./scenario-ids.mjs";
 import { MAX_NESTING } from "./adventure-limits.mjs";
 import { checkOccupations, checkChargen } from "./chargen.mjs";
 import { checkItems, checkCultureItems, checkItemNote } from "./item-entries.mjs";
-import { SECRET_REFERENCE_FIELDS } from "./secret-reference-terms.mjs";
+import { SPOILER_REFERENCE_FIELDS } from "./spoiler-reference-terms.mjs";
 import { GM_TAG } from "./spoiler-aliases.mjs";
 import { cultureField } from "./culture-terms.mjs";
 import {
@@ -1090,7 +1090,7 @@ const SECRET_LINK = Object.freeze({
     ...LINK,
     shape: "an Address or `{ref: Address, spoiler: true}`",
     secretReference: true,
-    fields: SECRET_REFERENCE_FIELDS,
+    fields: SPOILER_REFERENCE_FIELDS,
 });
 
 /** A list of Addresses. */
@@ -2531,7 +2531,7 @@ export const NOTE_VOCABULARY = Object.freeze({
             ...checkBeingAge(note, context),
             ...checkMovementProfiles(note),
             ...checkPortraitSettings(note, context),
-            ...checkSecretMentions(note, context),
+            ...checkSpoilerMentions(note, context),
         ],
         data: Object.freeze([
             TOKEN_ICON,
@@ -2593,7 +2593,7 @@ export const NOTE_VOCABULARY = Object.freeze({
                     "standing it holds there — `rank`, a level on that body's own ladder, " +
                     "and `office`, a post that body names. Ordinary members require a rank; " +
                     "a declared officeholder may omit it and holds the post by appointment. " +
-                    "A `secret: true` entry is marked as a spoiler and left out of the spoiler-free view.",
+                    "A `spoiler: true` entry is marked as a spoiler and left out of the spoiler-free view.",
             },
             {
                 name: "socialTies",

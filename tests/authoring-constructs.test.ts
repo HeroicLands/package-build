@@ -169,10 +169,10 @@ describe("every surface renders every construct", () => {
     it("renders a secret as a section, a disclosure and a print box", () => {
         const source = CASES.secret;
 
-        expect(foundry(source)).toContain('class="secret"');
-        expect(web(source)).toContain('<details class="secret"');
-        expect(web(source)).toContain('<summary class="secret">Secret</summary>');
-        expect(book(source)).toContain("Secret");
+        expect(foundry(source)).toContain('class="spoiler secret"');
+        expect(web(source)).toContain('<details class="spoiler"');
+        expect(web(source)).toContain('<summary class="spoiler">Spoiler</summary>');
+        expect(book(source)).toContain("Spoiler");
     });
 
     it("renders note and warning alerts headed by their kind", () => {
@@ -260,11 +260,11 @@ describe("the documented failure modes still report", () => {
     });
 
     it("an unclosed secret block", () => {
-        reports(body(":::secret", "A clue."), "secret block needs a closing");
+        reports(body(":::secret", "A clue."), "spoiler block needs a closing");
     });
 
     it("a nested secret block", () => {
-        reports(body(":::secret", "a", ":::secret", "b", ":::", ":::"), "nested secret");
+        reports(body(":::secret", "a", ":::secret", "b", ":::", ":::"), "nested spoiler");
     });
 
     it("rejects the removed warning fence", () => {

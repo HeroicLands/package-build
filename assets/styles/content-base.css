@@ -620,12 +620,12 @@
 /* Inline spoilers reveal on pointer hover or keyboard focus. Native secret
  * sections retain Foundry's separate GM reveal control. */
 :is(.journal-entry-page, .journal-entry-content, .editor-content, .prosemirror)
-    span.secret[data-inline-spoiler] {
+    span:is(.spoiler, .secret)[data-inline-spoiler] {
     cursor: help;
     border-radius: 0.15em;
 }
 :is(.journal-entry-page, .journal-entry-content, .editor-content, .prosemirror)
-    span.secret[data-inline-spoiler]:not(:hover):not(:focus):not(:focus-within) {
+    span:is(.spoiler, .secret)[data-inline-spoiler]:not(:hover):not(:focus):not(:focus-within) {
     color: transparent !important;
     -webkit-text-fill-color: transparent !important;
     background-color: var(--pb-redaction-fill, #24292f) !important;
@@ -633,7 +633,7 @@
     text-decoration-color: transparent !important;
 }
 :is(.journal-entry-page, .journal-entry-content, .editor-content, .prosemirror)
-    span.secret[data-inline-spoiler]:not(:hover):not(:focus):not(:focus-within)
+    span:is(.spoiler, .secret)[data-inline-spoiler]:not(:hover):not(:focus):not(:focus-within)
     * {
     color: transparent !important;
     -webkit-text-fill-color: transparent !important;
@@ -642,7 +642,7 @@
     text-decoration-color: transparent !important;
 }
 :is(.journal-entry-page, .journal-entry-content, .editor-content, .prosemirror)
-    span.secret[data-inline-spoiler]:focus-visible {
+    span:is(.spoiler, .secret)[data-inline-spoiler]:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: 2px;
 }

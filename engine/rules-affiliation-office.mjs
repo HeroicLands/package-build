@@ -33,7 +33,7 @@ export const AFFILIATION_OFFICE_RULES = ownedBy(PIPELINE_STAGES, [
         description: "An office holder resolves to a being.",
     },
     {
-        code: "affiliation.office-holder-secret",
+        code: "affiliation.office-holder-spoiler",
         waivable: false,
         description:
             "An office roster in the spoiler-free view does not list a member marked as a spoiler.",

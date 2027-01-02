@@ -6,7 +6,14 @@
 
 import { describe, expect, it } from "vitest";
 import YAML from "yaml";
-import { isSecretReference, referenceValue } from "../engine/secret-references.mjs";
+import {
+    isSpoilerReference,
+    hasPrivateMarker,
+    hasSpoilerMarker,
+    referenceValue,
+} from "../engine/secret-references.mjs";
+import * as spoilerReferences from "../engine/spoiler-references.mjs";
+
 import { decodeNoteAddresses, encodeAddresses } from "../engine/note-addresses.mjs";
 import { lintNote } from "../engine/frontmatter-lint.mjs";
 import { NOTE_VOCABULARY } from "../engine/note-vocabulary.mjs";
@@ -21,6 +28,15 @@ import {
 import { reduceAddressFields } from "../engine/address-fields.mjs";
 import { ITEM_FIELDS } from "../sohl/item-fields.mjs";
 import { readField } from "../engine/field-spec.mjs";
+
+it("keeps the legacy reference helper names as aliases", () => {
+    expect(hasSpoilerMarker).toBe(hasPrivateMarker);
+    expect(spoilerReferences.isSpoilerReference).toBe(isSpoilerReference);
+    expect(spoilerReferences.hasSpoilerMarker).toBe(hasPrivateMarker);
+    expect(isSpoilerReference({ ref: "place-hold", spoiler: true })).toBe(true);
+    expect(isSpoilerReference({ ref: "place-hold", secret: true })).toBe(true);
+    expect(isSpoilerReference({ ref: "place-hold", spoiler: true, extra: 1 })).toBe(false);
+});
 
 const context = { package: "world", system: "note", types: new Set(Object.keys(NOTE_VOCABULARY)) };
 const subjects = [
@@ -56,13 +72,13 @@ describe.each(subjects)("$type.$key secret reference", (subject) => {
     it("decodes the inner Address without changing the secrecy marker", () => {
         const fm = source(subject, { ref: subject.ref, secret: true }).fm;
         decodeNoteAddresses(fm, context);
-        expect(isSecretReference(fm.data[subject.key])).toBe(true);
+        expect(isSpoilerReference(fm.data[subject.key])).toBe(true);
         expect(encodeAddresses(referenceValue(fm.data[subject.key]))).toBe(
             `world-note-${subject.ref}`,
         );
         expect(encodeAddresses(fm).data[subject.key]).toEqual({
             ref: `world-note-${subject.ref}`,
-            secret: true,
+            spoiler: true,
         });
         expect(findings(subject, { ref: subject.ref, secret: true })).toEqual([]);
     });
@@ -150,7 +166,7 @@ describe.each(subjects)("$type.$key secret reference", (subject) => {
         expect(
             projectPopulationFrontmatter(projectPopulationFrontmatter(fm)).data,
         ).not.toHaveProperty(subject.key);
-        expect(isSecretReference(fm.data[subject.key])).toBe(true);
+        expect(isSpoilerReference(fm.data[subject.key])).toBe(true);
     });
 });
 
@@ -191,7 +207,7 @@ it("preserves a secret government through district inheritance and actual holdin
     ].map((fm) => decodeNoteAddresses(fm, context));
     inheritDistrictGovernments(records);
     expect(records[2].data.government).toEqual(records[1].data.government);
-    expect(isSecretReference(records[2].data.government)).toBe(true);
+    expect(isSpoilerReference(records[2].data.government)).toBe(true);
     expect(checkGovernment({ fm: records[2] })).toEqual([]);
     const nodes = (sourceRecords: any[]) =>
         sourceRecords.map((fm) =>
@@ -214,7 +230,7 @@ it("reduces a private affiliation seat to its actual native shortcode", () => {
     const emitted: any = { seat: readField(field, fm) };
     expect(reduceAddressFields(emitted, [field], context)).toEqual([]);
     expect(emitted.seat).toBe("village");
-    expect(isSecretReference(fm.data.seat)).toBe(true);
+    expect(isSpoilerReference(fm.data.seat)).toBe(true);
 });
 
 it("decodes secret list references at a declared system address position", async () => {
@@ -252,7 +268,7 @@ it("decodes secret list references at a declared system address position", async
         shortcode: "public",
     });
     expect(decoded.sohl.system.skills[1]).toMatchObject({
-        secret: true,
+        spoiler: true,
         ref: { package: "demo", type: "skill", shortcode: "hidden" },
     });
     expect(() =>
@@ -350,7 +366,7 @@ it("applies the private-reference target restriction without narrowing ordinary 
 });
 
 it("checks declared private home targets at their nested source value", async () => {
-    const { SECRET_REFERENCE_FIELDS } = await import("../engine/secret-reference-terms.mjs");
+    const { SPOILER_REFERENCE_FIELDS } = await import("../engine/spoiler-reference-terms.mjs");
     const home = {
         name: "homes",
         kind: "list",
@@ -363,7 +379,7 @@ it("checks declared private home targets at their nested source value", async ()
             kind: "address",
             shape: "an Address",
             secretReference: true,
-            fields: SECRET_REFERENCE_FIELDS,
+            fields: SPOILER_REFERENCE_FIELDS,
         },
     };
     const vocabulary = {

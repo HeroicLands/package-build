@@ -314,7 +314,7 @@ describe("buffer-only preview", () => {
         );
         expect(html).toContain('<h1 id="heading">Heading</h1>');
         expect(html).toContain('<dl class="dictionary">');
-        expect(html).toContain('<details class="secret"><summary>Details</summary>');
+        expect(html).toContain('<details class="spoiler"><summary>Details</summary>');
         expect(html).toContain("footnote-ref");
         expect(html).toContain("A footnote.");
         expect(html).toContain('class="verse"');
@@ -461,11 +461,11 @@ describe("buffer-only preview", () => {
             "[Hidden **source**]{.secret} and [Visible]{.name} and [Unrelated]{.secretly}\n\n:::secret {title=Spoiler}\nBlock secret.\n:::",
         );
         expect(html).toContain(
-            '<span class="hl-preview-span hl-preview-secret" tabindex="0"><span class="hl-preview-bracket">[</span><span class="hl-preview-secret-content"><span class="hl-preview-label">Hidden <strong>source</strong></span>',
+            '<span class="hl-preview-span hl-preview-spoiler" tabindex="0"><span class="hl-preview-bracket">[</span><span class="hl-preview-spoiler-content"><span class="hl-preview-label">Hidden <strong>source</strong></span>',
         );
-        expect(html.match(/hl-preview-secret(?=[" ])/g)).toHaveLength(1);
+        expect(html.match(/hl-preview-spoiler(?=[" ])/g)).toHaveLength(1);
         expect(html.match(/tabindex="0"/g)).toHaveLength(1);
-        expect(html).toContain('<details class="secret"><summary>Spoiler</summary>');
+        expect(html).toContain('<details class="spoiler"><summary>Spoiler</summary>');
         expect(html).not.toContain("<details open");
         expect(html).not.toContain("<script");
         expect(html).not.toContain("<button");
@@ -479,9 +479,9 @@ describe("buffer-only preview", () => {
         ]) {
             const html = sourceHtml(source);
             expect(textOf(html).trim()).toBe(source);
-            expect(html).toContain('<span class="hl-preview-secret" tabindex="0">');
+            expect(html).toContain('<span class="hl-preview-spoiler" tabindex="0">');
             expect(html).toContain(
-                'class="hl-preview-secret-content"><span class="hl-preview-address">',
+                'class="hl-preview-spoiler-content"><span class="hl-preview-address">',
             );
             expect(html).not.toContain("<img");
             expect(html).not.toContain("href=");
@@ -493,7 +493,7 @@ describe("buffer-only preview", () => {
         const html = sourceHtml(
             "# Visible\n\n## Hidden {#hidden .secret}\nSecret body.[^one]\n\n### Child\nNested body.\n\n```md\n## Not a boundary\n```\n\n## Public\nPublic body.\n\n[^one]: Global footnote.",
         );
-        const start = html.indexOf('<details class="secret">');
+        const start = html.indexOf('<details class="spoiler">');
         const end = html.indexOf("</details>", start);
         expect(start).toBeGreaterThan(html.indexOf("<h1>Visible</h1>"));
         expect(html.slice(start, end)).toContain('<h2 id="hidden">Hidden</h2>');
@@ -509,7 +509,7 @@ describe("buffer-only preview", () => {
         const html = sourceHtml(
             "## Outer {.secret}\nOuter body.\n\n### Inner {.secret}\nInner body.\n\n### After inner\nStill outer.\n\n## Public\nVisible.",
         );
-        expect(html.match(/<details class="secret">/g)).toHaveLength(2);
+        expect(html.match(/<details class="spoiler">/g)).toHaveLength(2);
         const innerEnd = html.indexOf("</details>");
         const outerEnd = html.indexOf("</details>", innerEnd + 1);
         expect(innerEnd).toBeLessThan(html.indexOf("<h3>After inner</h3>"));

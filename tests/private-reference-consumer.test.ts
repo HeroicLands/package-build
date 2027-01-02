@@ -67,19 +67,19 @@ it("carries spoiler homes, settlement locations and skills through a consumer", 
     );
     expect(encodeAddresses(hero).data.homes[1]).toEqual({
         ref: "demo-note-place-hiddenhome",
-        secret: true,
+        spoiler: true,
     });
     expect(encodeAddresses(polity).data.settlements[0].location).toEqual({
         ref: "demo-note-place-hiddenhold",
-        secret: true,
+        spoiler: true,
     });
     expect(encodeAddresses(hero).sohl.items[0].model).toEqual({
         ref: "demo-sohl-skill-hidden",
-        secret: true,
+        spoiler: true,
     });
     expect(encodeAddresses(polity).sohl.system.commonSkills[0]).toEqual({
         ref: "demo-sohl-skill-hidden",
-        secret: true,
+        spoiler: true,
     });
     const publicRecords = publishedIndexRecords([hero, polity], "demo");
     const index = serializeContentIndex(publicRecords);

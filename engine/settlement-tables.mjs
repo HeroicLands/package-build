@@ -6,7 +6,7 @@
 
 /** Indexed polity settlement facts, validation and shared table markup. @module */
 import { referenceSeverity } from "./reference-warnings.mjs";
-import { isSecretReference, referenceValue } from "./secret-references.mjs";
+import { isSpoilerReference, referenceValue } from "./spoiler-references.mjs";
 import { glossaryName } from "./culture-reach.mjs";
 import { assertSiteRecords } from "./site-tables.mjs";
 import {
@@ -693,7 +693,7 @@ export function checkSettlementTables(
         allowName = false,
         government = false,
     ) => {
-        const secret = isSecretReference(value);
+        const secret = isSpoilerReference(value);
         value = referenceValue(value);
         if (allowName && text(value) && !corpus.explicit(value)) return;
         const type = types.length === 1 ? types[0] : undefined;
@@ -1082,7 +1082,7 @@ export function checkSettlementTables(
             checkRef(
                 referenceValue(fm.data?.government),
                 ["affiliation"],
-                ["data", "government", ...(isSecretReference(fm.data?.government) ? ["ref"] : [])],
+                ["data", "government", ...(isSpoilerReference(fm.data?.government) ? ["ref"] : [])],
                 false,
                 false,
                 true,

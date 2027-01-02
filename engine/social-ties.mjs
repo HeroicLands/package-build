@@ -7,7 +7,7 @@
 import { acceptsType, parseAddress, renderAddress } from "./address.mjs";
 import { AddressEntries } from "./address-values.mjs";
 import { positionOfFrontmatterPath } from "./diagnostics.mjs";
-import { secretBodies } from "./standings.mjs";
+import { spoilerBodies } from "./standings.mjs";
 import { SOCIAL_TIES, SOCIAL_TIE_TARGET_TYPES } from "./social-tie-terms.mjs";
 
 export { SOCIAL_TIES, SOCIAL_TIE_TARGET_TYPES };
@@ -78,7 +78,7 @@ export function checkSocialTies(note, { index } = {}) {
         ];
     const findings = [];
     const seen = new Map();
-    const secret = secretBodies(note.fm?.data?.affiliations, {
+    const secret = spoilerBodies(note.fm?.data?.affiliations, {
         package: index?.contentPackage,
         types: index?.types,
         packages: index?.packages,
@@ -111,8 +111,8 @@ export function checkSocialTies(note, { index } = {}) {
             if (secret.has(target)) {
                 findings.push({
                     ...at(sourceKey),
-                    rule: "frontmatter.social-tie-secret-membership",
-                    message: `data.socialTies names ${target}, a body this being's \`data.affiliations\` marks \`secret: true\`; a tie in the spoiler-free view would list the membership`,
+                    rule: "frontmatter.social-tie-spoiler-membership",
+                    message: `data.socialTies names ${target}, a body this being's \`data.affiliations\` marks \`spoiler: true\`; a tie in the spoiler-free view would list the membership`,
                 });
             }
             if (seen.has(target)) {

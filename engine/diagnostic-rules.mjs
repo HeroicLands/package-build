@@ -9,6 +9,30 @@ import { joinAddress, splitAddress } from "./address-render.mjs";
 const RULE_CODE = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/;
 const STAGE_NAME = /^[a-z][a-z0-9-]*$/;
 
+/** Legacy waiver names for the corresponding spoiler rules. */
+export const SPOILER_RULE_ALIASES = Object.freeze(
+    Object.fromEntries(
+        [
+            "affiliation.office-holder-secret",
+            "content.block-nested-secret",
+            "content.secret-heading-no-page",
+            "content.secret-membership-mention",
+            "content.secret-reference-flag",
+            "content.secret-reference-key",
+            "content.secret-reference-target",
+            "content.secret-reference-type",
+            "frontmatter.gm-secret-markup",
+            "frontmatter.social-tie-secret-membership",
+            "population.secret-journal-destination",
+            "population.secret-relation-unresolved",
+            "see-also.address-secret",
+        ].map((code) => [code, code.replace("secret", "spoiler")]),
+    ),
+);
+
+/** Canonical diagnostic rule for a waiver or finding. */
+export const canonicalDiagnosticRule = (code) => SPOILER_RULE_ALIASES[code] ?? code;
+
 /**
  * The stages that consult exceptions. Each is a participant name in an
  * exception run: `index` reads and indexes the content tree and prepares the
@@ -222,11 +246,17 @@ export function createDiagnosticRuleRegistry(definitions) {
         );
     }
     return Object.freeze({
-        has: (code) => rules.has(code),
+        has: (code) => rules.has(code) || rules.has(canonicalDiagnosticRule(code)),
         list: () => Array.from(rules.values()),
-        owners: (code) => rules.get(code)?.stages ?? Object.freeze([]),
-        waivable: (code) => rules.has(code) && rules.get(code).waivable !== false,
-        subject: (code) => rules.get(code)?.subject ?? "note",
+        owners: (code) =>
+            rules.get(code)?.stages ??
+            rules.get(canonicalDiagnosticRule(code))?.stages ??
+            Object.freeze([]),
+        waivable: (code) =>
+            (rules.get(code) ?? rules.get(canonicalDiagnosticRule(code)))?.waivable !== false &&
+            (rules.has(code) || rules.has(canonicalDiagnosticRule(code))),
+        subject: (code) =>
+            (rules.get(code) ?? rules.get(canonicalDiagnosticRule(code)))?.subject ?? "note",
         extend: (more) => createDiagnosticRuleRegistry([...rules.values(), ...more]),
     });
 }
@@ -301,7 +331,11 @@ export function createExceptionTracker({ rules, entries, contentPackage }) {
     }
     function matchingEntry({ rule, address }) {
         if (!rules.waivable(rule)) return undefined;
-        return prepared.find((candidate) => candidate.rule === rule && selects(candidate, address));
+        return prepared.find(
+            (candidate) =>
+                canonicalDiagnosticRule(candidate.rule) === canonicalDiagnosticRule(rule) &&
+                selects(candidate, address),
+        );
     }
     function register(subject, values) {
         for (const value of values)

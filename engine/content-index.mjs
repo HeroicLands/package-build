@@ -79,7 +79,7 @@
  */
 
 import { isErrorFinding, retainEventWarning } from "./reference-warnings.mjs";
-import { hasPrivateMarker, isSecretReference, referenceValue } from "./secret-references.mjs";
+import { hasSpoilerMarker, isSpoilerReference, referenceValue } from "./spoiler-references.mjs";
 import { sourceReferenceNames, splitPages } from "./journals.mjs";
 import { separateFootnotes } from "./content-footnotes.mjs";
 import { assertSettlementRecords, settlementNoteAddress } from "./settlement-tables.mjs";
@@ -1015,7 +1015,7 @@ function resolveCulturePass(
                 else visible.culture = record[PUBLIC_CULTURE];
             }
             for (const key of ["seat", "government"])
-                if (hasPrivateMarker(visible[key])) delete visible[key];
+                if (hasSpoilerMarker(visible[key])) delete visible[key];
             return { ...record, data: visible };
         });
         resolveCulturePass(
@@ -1216,7 +1216,7 @@ function resolveCulturePass(
                     path: [
                         "data",
                         "seat",
-                        ...(isSecretReference(record.data?.seat) ? ["ref"] : []),
+                        ...(isSpoilerReference(record.data?.seat) ? ["ref"] : []),
                     ],
                 }
             :   (resolve(place).source ?? { record: place, path: ["data", "culture"] });
@@ -1707,7 +1707,7 @@ export function collectContentIndex(
         foreignReferences: manifest?.foreignReferences,
     });
     if (manifest)
-        refreshPrivateFoundryBlocks(records, {
+        refreshSpoilerFoundryBlocks(records, {
             contentBase,
             contentPackage,
             manifest,
@@ -1939,7 +1939,7 @@ export function collectContentIndex(
  * @param {(target: string) => string|undefined} options.referenceName - Link
  *   labels read from the records.
  */
-function refreshPrivateFoundryBlocks(
+function refreshSpoilerFoundryBlocks(
     records,
     { contentBase, contentPackage, manifest, parsed, firstPassReferenceName, referenceName },
 ) {
@@ -2936,6 +2936,13 @@ function projectPublicationBody(
                     const { line: _, ...generated } = anchor;
                     return {
                         ...(original.get(anchor.slug) ?? generated),
+                        ...((
+                            anchor.spoiler ||
+                            original.get(anchor.slug)?.spoiler ||
+                            original.get(anchor.slug)?.secret
+                        ) ?
+                            { spoiler: true, secret: true }
+                        :   {}),
                         ...((
                             (isGmNote(record) || privateDestination) &&
                             dynamicPublicationBody(original.get(anchor.slug)?.name)

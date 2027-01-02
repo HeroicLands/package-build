@@ -66,7 +66,7 @@ export const STANDING_FIELDS = Object.freeze([
             "the first, as the affiliation item's `system.society`.",
     }),
     Object.freeze({
-        name: "secret",
+        name: "spoiler",
         kind: "boolean",
         shape: "`true` or `false`",
         describe:

@@ -585,7 +585,7 @@ describe("a page", () => {
             ...(PAGES["a page that has everything"] as any),
             params: {},
             content:
-                '<h2>A</h2><h2>B</h2><h2>C</h2><details class="secret" data-pagefind-ignore><summary>GM</summary><details><summary>nested</summary><h2>Hidden</h2></details></details>',
+                '<h2>A</h2><h2>B</h2><h2>C</h2><details class="spoiler" data-pagefind-ignore><summary>GM</summary><details><summary>nested</summary><h2>Hidden</h2></details></details>',
         };
         const out = createSiteTheme({ site: FULL }).render(page);
         expect(out).not.toContain('class="toc"');

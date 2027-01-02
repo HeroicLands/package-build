@@ -8,7 +8,7 @@ import { referenceSeverity } from "./reference-warnings.mjs";
 import { parseAddress, renderAddress, hasAnchor } from "./address.mjs";
 import { ASSET_TYPE_NAMES } from "./asset-types.mjs";
 import { positionOfFrontmatterPath } from "./diagnostics.mjs";
-import { secretBodies } from "./standings.mjs";
+import { spoilerBodies } from "./standings.mjs";
 
 /**
  * Validate note references, refusing unresolved, repeated and self destinations.
@@ -38,7 +38,7 @@ export function checkSeeAlso(note, { index, addressContext } = {}) {
     const own = parseAddress(note.fm.shortcode, { ...defaults, type: note.fm.type });
     const seen = new Set();
     const findings = [];
-    const secret = secretBodies(note.fm?.data?.affiliations, defaults);
+    const secret = spoilerBodies(note.fm?.data?.affiliations, defaults);
     entries.forEach((entry, i) => {
         if (entry === null) {
             findings.push({
@@ -75,8 +75,8 @@ export function checkSeeAlso(note, { index, addressContext } = {}) {
             : seen.has(destination) ? ["is a duplicate destination", "see-also.address-duplicate"]
             : key && secret.has(key) ?
                 [
-                    "names a body this note's `data.affiliations` marks as a spoiler with `secret: true`",
-                    "see-also.address-secret",
+                    "names a body this note's `data.affiliations` marks as a spoiler with `spoiler: true`",
+                    "see-also.address-spoiler",
                 ]
             :   [];
         seen.add(destination);

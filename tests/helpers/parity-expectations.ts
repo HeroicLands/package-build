@@ -463,23 +463,23 @@ export const CONSTRUCTS: Record<string, Construct> = {
         probe: "[under the **third** stair]{.secret}",
         foundry: {
             sees: [
-                /<span class="secret" data-inline-spoiler="" tabindex="0"[^>]*>under the <strong>third<\/strong> stair<\/span>/,
+                /<span class="spoiler" data-inline-spoiler="" tabindex="0"[^>]*>under the <strong>third<\/strong> stair<\/span>/,
             ],
         },
         web: {
             sees: [
-                /data-inline-secret data-pagefind-ignore><button[^>]*>Show spoiler<\/button><span class="inline-secret-content" hidden>under the <strong>third<\/strong> stair<\/span>/,
+                /data-inline-spoiler data-pagefind-ignore><button[^>]*>Show spoiler<\/button><span class="inline-spoiler-content" hidden>under the <strong>third<\/strong> stair<\/span>/,
             ],
         },
         preview: {
             sees: [
-                /hl-preview-secret-content"><span class="hl-preview-label">under the <strong>third<\/strong> stair/,
+                /hl-preview-spoiler-content"><span class="hl-preview-label">under the <strong>third<\/strong> stair/,
             ],
             absent: [/\*\*third\*\*/],
         },
         indexed: {
             sees: [
-                /<span class="secret" data-inline-spoiler="" tabindex="0"[^>]*>under the <strong>third<\/strong> stair<\/span>/,
+                /<span class="spoiler" data-inline-spoiler="" tabindex="0"[^>]*>under the <strong>third<\/strong> stair<\/span>/,
             ],
         },
         book: {
@@ -494,17 +494,17 @@ export const CONSTRUCTS: Record<string, Construct> = {
         probe: ':::secret {title="For the GM"}',
         foundry: {
             sees: [
-                /<section class="secret" id="secret-[0-9a-f]+">\s*<strong>For the GM<\/strong>:<br\/>\s*<p>The harbor master works for the smugglers\.<\/p>/,
+                /<section class="spoiler secret" id="spoiler-[0-9a-f]+">\s*<strong>For the GM<\/strong>:<br\/>\s*<p>The harbor master works for the smugglers\.<\/p>/,
             ],
         },
         web: {
             sees: [
-                /<details class="secret" data-pagefind-ignore>\s*<summary class="secret">For the GM<\/summary>\s*<p>The harbor master works for the smugglers\.<\/p>/,
+                /<details class="spoiler" data-pagefind-ignore>\s*<summary class="spoiler">For the GM<\/summary>\s*<p>The harbor master works for the smugglers\.<\/p>/,
             ],
         },
         preview: {
             sees: [
-                /<details class="secret"><summary>For the GM<\/summary>\s*<p>The harbor master works for the smugglers\.<\/p>/,
+                /<details class="spoiler"><summary>For the GM<\/summary>\s*<p>The harbor master works for the smugglers\.<\/p>/,
             ],
         },
         book: {
@@ -526,21 +526,21 @@ export const CONSTRUCTS: Record<string, Construct> = {
         },
         web: {
             sees: [
-                /<details class="secret" data-pagefind-ignore>\s*<summary class="secret">Secret<\/summary>\s*<h3 id="cellar" class="secret">The Cellar<\/h3>\s*<p>The cellar door opens onto a cistern\.<\/p>/,
+                /<details class="spoiler" data-pagefind-ignore>\s*<summary class="spoiler">Spoiler<\/summary>\s*<h3 id="cellar" class="spoiler">The Cellar<\/h3>\s*<p>The cellar door opens onto a cistern\.<\/p>/,
             ],
             absent: [
-                /<summary class="secret">Secret<\/summary>\s*<details/,
-                /Secret<\/summary>[^]*Secret<\/summary>/,
+                /<summary class="spoiler">Spoiler<\/summary>\s*<details/,
+                /Spoiler<\/summary>[^]*Spoiler<\/summary>/,
             ],
         },
         preview: {
             sees: [
-                /<details class="secret"><summary>Secret<\/summary><h2 id="cellar">The Cellar<\/h2>\s*<p>The cellar door opens onto a cistern\.<\/p>/,
+                /<details class="spoiler"><summary>Spoiler<\/summary><h2 id="cellar">The Cellar<\/h2>\s*<p>The cellar door opens onto a cistern\.<\/p>/,
             ],
         },
         book: {
             sees: [
-                /\[! Secret\][\s\S]*?\[The Cellar\] <lore-corpus--cellar>[\s\S]*?The cellar door opens onto a cistern\.\]/,
+                /\[! Spoiler\][\s\S]*?\[The Cellar\] <lore-corpus--cellar>[\s\S]*?The cellar door opens onto a cistern\.\]/,
             ],
         },
     },

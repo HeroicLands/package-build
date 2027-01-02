@@ -63,7 +63,7 @@ export const ANCHOR_KINDS = Object.freeze(["prose", "event", "entry"]);
  *   {@link module:engine/content-figures.scanFigures}.
  * @param {import("./content-session.mjs").ContentSyntax} [syntax] - Exact-text scanner projections.
  * @returns {Array<{slug: string, name: string, level: number, line: number,
- *   kind: string, secret?: boolean}>} In document order.
+ *   kind: string, spoiler?: boolean, secret?: boolean}>} In document order.
  */
 export function collectAnchors(body, bodyLine = 1, resolveRole, syntax) {
     const anchors = [];
@@ -88,12 +88,12 @@ export function collectAnchors(body, bodyLine = 1, resolveRole, syntax) {
             kind: "prose",
         });
     }
-    const secretBlocks = [];
+    const spoilerBlocks = [];
     const blockAnchors = (source, firstLine) => {
         const sourceLines = source.split("\n");
         for (const block of (syntax ? syntax(source).blocks : scanBlocks(source)).blocks) {
-            if (block.name === "secret")
-                secretBlocks.push({ start: firstLine + block.start, end: firstLine + block.end });
+            if (block.name === "spoiler")
+                spoilerBlocks.push({ start: firstLine + block.start, end: firstLine + block.end });
             if (block.id)
                 anchors.push({
                     slug: slugify(block.id),
@@ -155,18 +155,20 @@ export function collectAnchors(body, bodyLine = 1, resolveRole, syntax) {
             });
     }
     const sections =
-        headings.some((heading) => heading.classes.includes("secret")) ?
+        headings.some((heading) => heading.classes.includes("spoiler")) ?
             withheldSections(body).sections
         :   [];
-    const secretSpans = spans.filter((span) =>
-        span.attrs.some(([key, value]) => key === "class" && value.split(/\s+/).includes("secret")),
+    const spoilerSpans = spans.filter((span) =>
+        span.attrs.some(
+            ([key, value]) => key === "class" && value.split(/\s+/).includes("spoiler"),
+        ),
     );
-    const secretSpanAnchors = new Set(
+    const spoilerSpanAnchors = new Set(
         spans
             .filter(
                 (target) =>
                     target.id &&
-                    secretSpans.some(
+                    spoilerSpans.some(
                         (parent) => parent.start <= target.start && parent.end >= target.end,
                     ),
             )
@@ -176,10 +178,10 @@ export function collectAnchors(body, bodyLine = 1, resolveRole, syntax) {
         const line = anchor.line - bodyLine;
         if (
             sections.some((section) => line >= section.start && line < section.end) ||
-            secretBlocks.some((block) => anchor.line >= block.start && anchor.line <= block.end) ||
-            secretSpanAnchors.has(anchor.slug)
+            spoilerBlocks.some((block) => anchor.line >= block.start && anchor.line <= block.end) ||
+            spoilerSpanAnchors.has(anchor.slug)
         )
-            anchor.secret = true;
+            Object.assign(anchor, { spoiler: true, secret: true });
     }
     return anchors.sort((a, b) => a.line - b.line);
 }

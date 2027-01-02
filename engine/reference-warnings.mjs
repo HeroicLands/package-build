@@ -104,7 +104,7 @@ export const REFERENCE_WARNING_RULES = Object.freeze(
         "page-list.empty",
         "place.relation-route-days-mismatch",
         "place.relation-target-unresolved",
-        "population.secret-relation-unresolved",
+        "population.spoiler-relation-unresolved",
         "portrait.items-unresolved",
         "see-also.address-unresolved",
         "settlement.complete-population",

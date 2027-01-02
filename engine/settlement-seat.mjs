@@ -6,7 +6,7 @@
 
 import { isAddressTuple, parseAddress } from "./address.mjs";
 import { AddressLink } from "./address-values.mjs";
-import { referenceValue } from "./secret-references.mjs";
+import { referenceValue } from "./spoiler-references.mjs";
 
 const PLACE_TYPES = new Set(["place"]);
 

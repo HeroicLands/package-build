@@ -21,7 +21,7 @@ import { createPdfFindingFilter } from "../engine/pdf-exceptions.mjs";
 import { BasePackCompiler } from "../engine/base-compiler.mjs";
 
 const UNWAIVABLE = [
-    "affiliation.office-holder-secret",
+    "affiliation.office-holder-spoiler",
     "art.derivative-composition-private",
     "art.derivative-note-private",
     "cohort.roster-invalid",
@@ -36,16 +36,16 @@ const UNWAIVABLE = [
     "config.exception-unused",
     "config.exception-unwaivable",
     "config.exception-urban-share-complete",
-    "content.block-nested-secret",
+    "content.block-nested-spoiler",
     "content.foundry-incomplete",
     "content.index-incomplete",
-    "content.secret-heading-no-page",
-    "content.secret-membership-mention",
+    "content.spoiler-heading-no-page",
+    "content.spoiler-membership-mention",
     "content.table-incomplete",
-    "frontmatter.social-tie-secret-membership",
-    "population.secret-journal-destination",
-    "population.secret-relation-unresolved",
-    "see-also.address-secret",
+    "frontmatter.social-tie-spoiler-membership",
+    "population.spoiler-journal-destination",
+    "population.spoiler-relation-unresolved",
+    "see-also.address-spoiler",
 ];
 
 /** A participant that suppresses every finding it is asked about. */
@@ -230,10 +230,10 @@ describe("unwaivable rules", () => {
             BasePackCompiler.prototype.reportConvertBodyFindings.call(compiler, findings),
         ).toThrow(/finding\(s\) in the note body/);
         expect(noteError.mock.calls.map(([message]) => message)).toEqual(
-            UNWAIVABLE.filter((rule) => rule !== "population.secret-relation-unresolved"),
+            UNWAIVABLE.filter((rule) => rule !== "population.spoiler-relation-unresolved"),
         );
         expect(noteWarn.mock.calls.map(([message]) => message)).toEqual([
-            "population.secret-relation-unresolved",
+            "population.spoiler-relation-unresolved",
         ]);
         expect(tracker.suppress).toHaveBeenCalledTimes(1);
         expect(tracker.suppress).toHaveBeenCalledWith({

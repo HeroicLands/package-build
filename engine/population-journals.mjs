@@ -14,7 +14,7 @@ import { journalHasContent } from "./note-state.mjs";
 import { hasDocEntry } from "./item-docs.mjs";
 import { configSourcePath } from "./pack-config.mjs";
 import { populationActual, populationApparent, populationDiffers } from "./population-values.mjs";
-import { isSecretReference, referenceValue } from "./secret-references.mjs";
+import { isSpoilerReference, referenceValue } from "./spoiler-references.mjs";
 import { mergeSitePopulations } from "./site-tables.mjs";
 import { resolveReference } from "./wikilinks.mjs";
 
@@ -88,13 +88,13 @@ export function privatePopulationFacts(fm) {
  */
 export function privateRelationshipFacts(fm) {
     const facts = ["government", "seat"]
-        .filter((key) => isSecretReference(fm?.data?.[key]))
+        .filter((key) => isSpoilerReference(fm?.data?.[key]))
         .map((key) => ({
             label: key === "government" ? "Government" : "Seat",
             address: encodeAddresses(referenceValue(fm.data[key])),
         }));
     for (const [index, home] of (Array.isArray(fm?.data?.homes) ? fm.data.homes : []).entries())
-        if (isSecretReference(home))
+        if (isSpoilerReference(home))
             facts.push({
                 label: "Home",
                 supplement: true,
@@ -105,7 +105,7 @@ export function privateRelationshipFacts(fm) {
         fm.data.settlements
     :   []
     ).entries())
-        if (isSecretReference(row?.location))
+        if (isSpoilerReference(row?.location))
             facts.push({
                 label: `Location of ${row.settlement}`,
                 supplement: true,
@@ -134,7 +134,7 @@ export function privateRelationshipFacts(fm) {
         ]) {
             if (!Array.isArray(values)) continue;
             for (const [index, value] of values.entries())
-                if (isSecretReference(value))
+                if (isSpoilerReference(value))
                     facts.push({
                         label: "Skill",
                         supplement: true,
@@ -146,7 +146,7 @@ export function privateRelationshipFacts(fm) {
         for (const [index, entry] of block.items.entries()) {
             if (Array.isArray(entry?.system?.commonSkills))
                 for (const [skillIndex, skill] of entry.system.commonSkills.entries())
-                    if (isSecretReference(skill))
+                    if (isSpoilerReference(skill))
                         facts.push({
                             label: "Skill",
                             supplement: true,
@@ -166,7 +166,7 @@ export function privateRelationshipFacts(fm) {
                     neutral.findIndex((item) => item?.key === entry.key)
                 :   -1;
             const base = neutralIndex < 0 ? undefined : neutral[neutralIndex];
-            const secretOverride = isSecretReference(entry?.model);
+            const secretOverride = isSpoilerReference(entry?.model);
             if (!secretOverride) continue;
             addItem(
                 entry.model,
@@ -219,7 +219,7 @@ export function populationJournalPlan(
                         { key: true },
                     ),
                     severity: "warning",
-                    rule: "population.secret-relation-unresolved",
+                    rule: "population.spoiler-relation-unresolved",
                     message: `${relation.label} references a missing target: ${relation.address}.`,
                 };
                 warn?.(finding);
@@ -278,11 +278,11 @@ export function populationJournalPlan(
         : undefined;
     if (!pack) {
         const file = configSourcePath(config) ?? "package-build.config.yaml";
-        const message = `Secret relationships and population facts require one JournalEntry destination; configure a unique system-neutral ${privateCandidates.length ? "private " : ""}pack or an eligible default.`;
+        const message = `Spoiler relationships and population facts require one JournalEntry destination; configure a unique system-neutral ${privateCandidates.length ? "private " : ""}pack or an eligible default.`;
         const finding = {
             file,
             severity: "error",
-            rule: "population.secret-journal-destination",
+            rule: "population.spoiler-journal-destination",
             message,
         };
         throw Object.assign(new Error(formatDiagnostic(finding)), {

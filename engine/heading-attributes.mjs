@@ -132,7 +132,7 @@ export function splitHeadingAttributes(heading) {
  * Written on the heading that opens the section, so the section stays linkable:
  * the spoiler mark is a property of the section, not of the name a link resolves to.
  */
-export const WITHHELD_CLASS = "secret";
+export const WITHHELD_CLASS = "spoiler";
 
 /**
  * Whether a heading opens a journal page.
@@ -219,7 +219,11 @@ export function headingAttributesPlugin(md) {
             last.content = parsed.text;
             inline.content = splitHeadingAttributes(String(inline.content ?? "")).text;
             if (parsed.id) tokens[i].attrSet("id", parsed.id);
-            if (parsed.classes.length) tokens[i].attrJoin("class", parsed.classes.join(" "));
+            if (parsed.classes.length)
+                tokens[i].attrJoin(
+                    "class",
+                    parsed.classes.map((name) => (name === "secret" ? "spoiler" : name)).join(" "),
+                );
             for (const [key, value] of Object.entries(parsed.values)) tokens[i].attrSet(key, value);
         }
     });
@@ -381,11 +385,11 @@ export function pageOpenings(source, blockLines = new Set()) {
 }
 
 /**
- * The spans a `.secret` heading withholds, and the classes written where no
+ * The spans a `.spoiler` heading withholds, and the classes written where no
  * surface can honour them.
  *
  * A span runs from its heading to the line before the next heading that opens a
- * page, which is the stretch Foundry makes one page of. A `.secret` on a heading
+ * page, which is the stretch Foundry makes one page of. A `.spoiler` on a heading
  * that opens no page covers no page, so no surface can withhold it: that is a
  * finding at the heading's own line rather than a class quietly ignored.
  *
@@ -416,9 +420,9 @@ export function withheldSections(source, bodyLine = 1) {
         errors.push({
             line: heading.line,
             column: (lines[heading.line - bodyLine]?.indexOf("{") ?? 0) + 1,
-            rule: "content.secret-heading-no-page",
+            rule: "content.spoiler-heading-no-page",
             message:
-                `.${WITHHELD_CLASS} marks as a spoiler the page a heading opens, and this heading ` +
+                ".spoiler marks as a spoiler the page a heading opens, and this heading " +
                 "opens none; give it an anchor, or raise it to the top level",
         });
     }

@@ -5,7 +5,7 @@
  */
 
 /**
- * General divs and the `:::secret` disclosure fence.
+ * General divs and the `:::spoiler` disclosure fence.
  *
  * ```
  * :::secret {#route title="For the GM" .wide}
@@ -13,9 +13,8 @@
  * :::
  * ```
  *
- * The secret fence carries the `secret` class and a heading, defaulting to
- * `Secret`. General divs carry only authored classes and ordinary attributes.
- * The author supplies secret headings through the reserved `title` attribute.
+ * The spoiler fence carries a heading, defaulting to `Spoiler`. General divs carry only authored classes and ordinary attributes.
+ * The author supplies spoiler headings through the reserved `title` attribute.
  * Neither construct adds inline styles.
  *
  * Each block stands on its own: a malformed one is a finding at its own line
@@ -60,19 +59,17 @@ import { WITHHELD_CLASS, parseHeadingLine, withheldSections } from "./heading-at
 const titleParser = new MarkdownIt({ html: false });
 
 /** The blocks an author may open, with the heading each takes by default. */
-export const BLOCK_NAMES = Object.freeze({
-    secret: "Secret",
-});
+export const BLOCK_NAMES = Object.freeze({ spoiler: "Spoiler" });
 
 /**
  * Container fences whose bodies are scanned and rendered recursively.
  *
- * A secret may hold general divs; a general div may hold another div or a
- * secret. A secret nested directly within another secret is refused.
+ * A spoiler may hold general divs; a general div may hold another div or a
+ * spoiler. A spoiler nested directly within another spoiler is refused.
  *
  * @type {readonly string[]}
  */
-export const BLOCK_CONTAINERS = Object.freeze(["secret", "div"]);
+export const BLOCK_CONTAINERS = Object.freeze(["spoiler", "div"]);
 
 const names = () => [...Object.keys(BLOCK_NAMES), "div"].join(", ");
 
@@ -91,19 +88,17 @@ function escapeAttribute(value) {
  * A block reaches `blocks` only when it is well formed and closed; everything
  * else is a finding, and the surrounding blocks are unaffected.
  *
- * `:::spoiler` opens a `secret` block, and the class `.spoiler` on a div is
- * read as `.secret`: a block reports the name `secret` whichever spelling
- * opened it.
+ * Both `:::spoiler` and `:::secret` open a block named `spoiler`.
  *
  * @param {string} source - Markdown that may contain named blocks.
- * @returns {{blocks: Array<{name: string, title: string, id: string, classes: string[], attributes: Record<string, string>, start: number, end: number, body: string}>, errors: Array<{line: number, column: number, message: string, rule?: string}>, unsafeSecrets: Array<{line: number, column: number}>}}
+ * @returns {{blocks: Array<{name: string, title: string, id: string, classes: string[], attributes: Record<string, string>, start: number, end: number, body: string}>, errors: Array<{line: number, column: number, message: string, rule?: string}>, unsafeSpoilers: Array<{line: number, column: number}>}}
  */
 export function scanBlocks(source) {
     const lines = String(source ?? "").split(/\r?\n/),
         blocks = [],
         errors = [];
     const stack = [];
-    const secretNodes = [];
+    const spoilerNodes = [];
     // A bare fence can belong to a quote through lazy continuation.
     // Parser ranges decide whether it can delimit a container.
     const literalLines = new Set();
@@ -143,27 +138,27 @@ export function scanBlocks(source) {
             continue;
         }
         if (!close && !named && !div) continue;
-        // `:::spoiler` is the `spoiler` spelling of `:::secret`, read as it.
-        let name = named?.[1] === SPOILER ? SECRET : (named?.[1] ?? "div");
+        // Both authored spellings select the spoiler block.
+        let name = named?.[1] === SECRET ? SPOILER : (named?.[1] ?? "div");
         const raw = named?.[2] ?? div?.[1] ?? "";
         const at = { line: i + 1, column: line.indexOf(":::") + 1 };
         const attributeText = raw.trim();
-        const secretAttributes = parseExtensionAttributes(
+        const spoilerAttributes = parseExtensionAttributes(
             attributeText.replace(/^\{/, "").replace(/\}$/, ""),
         );
-        const assignedClasses = secretAttributes.assignments
+        const assignedClasses = spoilerAttributes.assignments
             .filter(({ key }) => key.toLowerCase() === "class")
             .flatMap(({ value }) =>
                 value.split(/\s+/).map((part) => spoilerClass(part.replace(/^['"]|['"]$/g, ""))),
             );
-        if (name === "div" && secretAttributes.classes.includes(SECRET)) name = SECRET;
+        if (name === "div" && spoilerAttributes.classes.includes(SPOILER)) name = SPOILER;
         const node = { start: i, name, parent: stack.at(-1), closed: false, rejected: false };
         if (
-            name === "secret" ||
-            secretAttributes.classes.includes("secret") ||
-            assignedClasses.includes("secret")
+            name === "spoiler" ||
+            spoilerAttributes.classes.includes("spoiler") ||
+            assignedClasses.includes("spoiler")
         )
-            secretNodes.push(node);
+            spoilerNodes.push(node);
         if (name !== "div" && !Object.hasOwn(BLOCK_NAMES, name)) {
             errors.push({
                 ...at,
@@ -174,7 +169,7 @@ export function scanBlocks(source) {
             stack.push(node);
             continue;
         }
-        if (stack.length && name !== "div" && !["secret", "div"].includes(stack.at(-1).name)) {
+        if (stack.length && name !== "div" && !["spoiler", "div"].includes(stack.at(-1).name)) {
             errors.push({
                 ...at,
                 rule: "content.block-nested-unsupported",
@@ -184,11 +179,11 @@ export function scanBlocks(source) {
             stack.push(node);
             continue;
         }
-        if (stack.length && name === "secret" && stack.at(-1).name === "secret") {
+        if (stack.length && name === "spoiler" && stack.at(-1).name === "spoiler") {
             errors.push({
                 ...at,
-                rule: "content.block-nested-secret",
-                message: "nested secret blocks are not supported",
+                rule: "content.block-nested-spoiler",
+                message: "nested spoiler blocks are not supported",
             });
             node.rejected = true;
             stack.push(node);
@@ -246,9 +241,9 @@ export function scanBlocks(source) {
                 });
         }
     }
-    return {
+    const result = {
         blocks: blocks.map(({ parent, closed, ...block }) => block),
-        unsafeSecrets: secretNodes
+        unsafeSpoilers: spoilerNodes
             .filter((node) => {
                 let current = node;
                 while (current) {
@@ -263,24 +258,25 @@ export function scanBlocks(source) {
             })),
         errors: [...errors, ...scanVerse(source).errors, ...scanScrolls(source).errors],
     };
+    return result;
 }
 
 /**
  * The id an element carries.
  *
- * A `secret` with no id of its own is given one derived from its body, because
+ * A spoiler with no id of its own is given one derived from its body, because
  * Foundry tracks a revealed section by id and a section without one cannot be
  * remembered.
  */
 function elementId(block, target) {
     if (block.id) return slugify(block.id);
-    if (target !== "foundry" || block.name !== "secret") return "";
+    if (target !== "foundry" || block.name !== "spoiler") return "";
     const digest = crypto
         .createHash("sha256")
         .update(`${block.start}:${block.body}`)
         .digest("hex")
         .slice(0, 12);
-    return `secret-${digest}`;
+    return `spoiler-${digest}`;
 }
 
 /** The attribute text shared by both surfaces, id and classes first. */
@@ -330,6 +326,7 @@ export function renderBlocks(source, target, { renderInline, verses } = {}) {
         const classes = [
             ...(block.name === "div" ? [] : [block.name]),
             ...block.classes.filter((name) => name !== block.name),
+            ...(block.name === "spoiler" && target === "foundry" ? ["secret"] : []),
         ];
         const attributes = attributeText(block, target, classes);
         // A container's body may hold a block of its own, rendered first so
@@ -384,7 +381,7 @@ export function renderBlocks(source, target, { renderInline, verses } = {}) {
             output.push(
                 "",
                 `<details ${attributes} data-pagefind-ignore>`,
-                `<summary class="${escapeAttribute(block.name)}">${title}</summary>`,
+                `<summary class="${escapeAttribute(block.name === "spoiler" ? "spoiler" : block.name)}">${title}</summary>`,
                 "",
                 held,
                 "",
@@ -399,7 +396,7 @@ export function renderBlocks(source, target, { renderInline, verses } = {}) {
 }
 
 /**
- * Wrap each withheld section in the disclosure a `secret` block renders as.
+ * Wrap each withheld section in the disclosure a spoiler block renders as.
  *
  * The section's own Markdown is left as Markdown, with a blank line either side
  * of it, so the page's renderer still reads it: the heading keeps its id, the
@@ -408,7 +405,7 @@ export function renderBlocks(source, target, { renderInline, verses } = {}) {
  * **A spoiler, not access control.** The section is in the published page, so a
  * reader who opens the element or reads the source reads it. Foundry is the one
  * surface that withholds anything. The disclosure is kept out of the site's
- * search index, as a `secret` block is, so no result quotes it.
+ * search index, as a spoiler block is, so no result quotes it.
  *
  * @param {string} source - A page's Markdown, headings intact.
  * @returns {string} The same Markdown, each withheld section inside a
@@ -424,13 +421,13 @@ export function renderWithheldSections(source) {
     for (const section of sections) {
         output.push(...lines.slice(cursor, section.start));
         const classes = [
-            WITHHELD_CLASS,
+            "spoiler",
             ...section.heading.classes.filter((name) => name !== WITHHELD_CLASS),
         ];
         output.push(
             "",
             `<details class="${escapeAttribute(classes.join(" "))}" data-pagefind-ignore>`,
-            `<summary class="${escapeAttribute(WITHHELD_CLASS)}">${BLOCK_NAMES[WITHHELD_CLASS]}</summary>`,
+            `<summary class="spoiler">${BLOCK_NAMES[SPOILER]}</summary>`,
             "",
             ...lines.slice(section.start, section.end),
             "",

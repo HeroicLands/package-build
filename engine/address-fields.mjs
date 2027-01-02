@@ -74,7 +74,7 @@
  * @module
  */
 
-import { referenceValue } from "./secret-references.mjs";
+import { referenceValue } from "./spoiler-references.mjs";
 import { acceptsType, parseAddress, renderAddress, isAddressTuple } from "./address.mjs";
 import { AddressEntries } from "./address-values.mjs";
 import { systemOf } from "./document-subtypes.mjs";

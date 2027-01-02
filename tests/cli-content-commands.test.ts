@@ -147,7 +147,7 @@ it(
             expect(output.match(/warning: Government references a missing target/g)).toHaveLength(
                 1,
             );
-            expect(output).toContain("[population.secret-relation-unresolved]");
+            expect(output).toContain("[population.spoiler-relation-unresolved]");
         } finally {
             fs.rmSync(input.root, { recursive: true, force: true });
         }

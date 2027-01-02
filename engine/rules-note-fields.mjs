@@ -119,7 +119,7 @@ export const NOTE_FIELD_RULES = ownedBy(PIPELINE_STAGES, [
         description: "Each `data.seeAlso` address names a different destination.",
     },
     {
-        code: "see-also.address-secret",
+        code: "see-also.address-spoiler",
         waivable: false,
         description:
             "A `data.seeAlso` address names no body the note's affiliations mark as a spoiler.",

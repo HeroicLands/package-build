@@ -49,7 +49,7 @@ export function spanMarkdownPlugin(md, { spoilers = false, source = false, verse
     {
         md.renderer.rules.span_open = (tokens, index, options, env, renderer) => {
             const token = tokens[index];
-            const secret = (token.attrGet("class") ?? "").split(/\s+/).includes("secret");
+            const secret = (token.attrGet("class") ?? "").split(/\s+/).includes("spoiler");
             if (spoilers && secret) {
                 token.attrSet("data-inline-spoiler", "");
                 token.attrSet("tabindex", "0");
@@ -59,6 +59,16 @@ export function spanMarkdownPlugin(md, { spoilers = false, source = false, verse
                     token.attrSet("aria-label", "Spoiler; focus to reveal");
             }
             const original = token.attrs;
+            if (secret && spoilers)
+                token.attrs = (token.attrs ?? []).map(([key, value]) => [
+                    key,
+                    key === "class" ?
+                        value
+                            .split(/\s+/)
+                            .map((name) => (name === "secret" ? "spoiler" : name))
+                            .join(" ")
+                    :   value,
+                ]);
             if (["em", "strong"].includes(token.tag))
                 token.attrs = (token.attrs ?? []).flatMap(([key, value]) => {
                     if (key !== "class") return [[key, value]];
@@ -173,7 +183,7 @@ export function spanMarkdownPlugin(md, { spoilers = false, source = false, verse
             token.meta = {
                 text: state.src.slice(start + 1, end),
                 labelEnd: end - start,
-                secret: parsed.classes.includes("secret"),
+                spoiler: parsed.classes.includes("spoiler"),
             };
             state.pos = finish;
             return true;
@@ -493,16 +503,21 @@ export function renderSpans(source) {
                         .join(" ");
                     if (!value) return [];
                 }
+                if (key === "class")
+                    value = value
+                        .split(/\s+/)
+                        .map((name) => (name === "secret" ? "spoiler" : name))
+                        .join(" ");
                 return [` ${key}="${escape(value)}"`];
             })
             .join("");
         const inner = renderSpans(markdown.slice(span.start + 1, span.contentEnd)).markdown;
         const secret = span.attrs.some(
-            ([key, value]) => key === "class" && value.split(/\s+/).includes("secret"),
+            ([key, value]) => key === "class" && value.split(/\s+/).includes("spoiler"),
         );
         const content =
             secret ?
-                `<span${attrs} data-inline-secret data-pagefind-ignore><button type="button" class="inline-secret-toggle" aria-label="Show spoiler" aria-expanded="false">Show spoiler</button><span class="inline-secret-content" hidden>${inner}</span></span>`
+                `<span${attrs} data-inline-spoiler data-pagefind-ignore><button type="button" class="inline-spoiler-toggle" aria-label="Show spoiler" aria-expanded="false">Show spoiler</button><span class="inline-spoiler-content" hidden>${inner}</span></span>`
             :   `<${tag}${attrs}>${inner}</${tag}>`;
         markdown = markdown.slice(0, span.start) + content + markdown.slice(span.end);
     }

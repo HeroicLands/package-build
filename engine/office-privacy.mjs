@@ -7,7 +7,7 @@
 import { isAddressTuple, parseAddress, readCanonicalKey } from "./address.mjs";
 import { formatDiagnostic } from "./diagnostics.mjs";
 import { officeBodyKey as identity } from "./office-holders.mjs";
-import { secretBodies } from "./standings.mjs";
+import { spoilerBodies } from "./standings.mjs";
 
 /** Refuse public publication of an office roster that reveals a secret member. */
 export function assertPublicOfficePrivacy(records) {
@@ -18,7 +18,7 @@ export function assertPublicOfficePrivacy(records) {
         if (record.type !== "being") continue;
         const member = identity(record);
         if (!member) continue;
-        for (const address of secretBodies(record.data?.affiliations, {
+        for (const address of spoilerBodies(record.data?.affiliations, {
             package: record.package,
             types,
             packages,
@@ -51,7 +51,7 @@ export function assertPublicOfficePrivacy(records) {
                             record.file
                         :   (record.file?.path ?? record.path ?? "content"),
                     severity: "error",
-                    rule: "affiliation.office-holder-secret",
+                    rule: "affiliation.office-holder-spoiler",
                     message: `office ${office} names a holder whose membership in this body is marked as a spoiler`,
                 };
                 throw new Error(formatDiagnostic(finding));

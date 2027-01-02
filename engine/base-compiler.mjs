@@ -847,10 +847,10 @@ export class BasePackCompiler {
         const syntax = this.corpus?.syntax;
         const scanned = syntax?.(body);
         const blockScan = scanned?.blocks ?? scanBlocks(body);
-        for (const secret of blockScan.unsafeSecrets ?? []) {
+        for (const spoiler of blockScan.unsafeSpoilers ?? []) {
             findings.push({
-                message: "a secret block cannot be safely rendered",
-                ...inFile(secret),
+                message: "a spoiler block cannot be safely rendered",
+                ...inFile(spoiler),
                 rule: "content.foundry-incomplete",
             });
         }

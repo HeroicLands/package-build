@@ -18,7 +18,7 @@ const NAME = /^[A-Za-z][A-Za-z0-9_-]*$/;
  * Read the shared braced attribute grammar used by body extensions.
  * Callers validate which names and classes their extension understands.
  *
- * The class `.spoiler` is read as `.secret`, so every construct that takes a
+ * The class `.secret` is read as `.spoiler`, so every construct that takes a
  * class sees one name for the spoiler mark; writing both is a duplicate.
  * @param {string} source - Text inside the braces.
  * @param {object} [options={}]

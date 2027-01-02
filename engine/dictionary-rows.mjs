@@ -43,7 +43,7 @@
  */
 
 import { pluralOf, pluralByRule } from "./word-inflections.mjs";
-import { isSecretStanding, secretBodies, standingOffices } from "./standings.mjs";
+import { isSpoilerStanding, spoilerBodies, standingOffices } from "./standings.mjs";
 export { pluralOf, pluralByRule } from "./word-inflections.mjs";
 import { createHash } from "node:crypto";
 import { parseAddress, readCanonicalKey, renderAddress } from "./address.mjs";
@@ -268,7 +268,7 @@ export function dictionaryAndTermRows(
             if (!isNoteRecord(record) || record.type !== "being") continue;
             const key = noteKey(record);
             if (!key) continue;
-            const bodies = secretBodies(record.data?.affiliations, {
+            const bodies = spoilerBodies(record.data?.affiliations, {
                 package: record.package,
                 types,
                 packages,
@@ -390,7 +390,7 @@ export function dictionaryAndTermRows(
             .filter(([, record]) => {
                 const standing =
                     isMap(record.data?.affiliations) ? record.data.affiliations[body] : undefined;
-                if (!isMap(standing) || (audience === "public" && isSecretStanding(standing)))
+                if (!isMap(standing) || (audience === "public" && isSpoilerStanding(standing)))
                     return false;
                 return test(standing);
             })

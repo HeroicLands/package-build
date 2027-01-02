@@ -31,11 +31,23 @@ function web(gm = true, url: string | undefined = undefined) {
 }
 
 describe("inline spoiler presentation", () => {
+    it("renders both authored spellings with spoiler classes and the same concealed state", () => {
+        for (const spelling of ["secret", "spoiler"]) {
+            const source = `[Hidden]{.${spelling}}`;
+            const site = renderSpans(source).markdown;
+            expect(site).toContain('class="spoiler"');
+            expect(site).toContain("data-inline-spoiler");
+            expect(site).toContain('class="inline-spoiler-content" hidden');
+            const foundry = renderFoundryMarkdown(source);
+            expect(foundry).toContain('class="spoiler"');
+            expect(foundry).toContain('data-inline-spoiler=""');
+        }
+    });
     it("keeps names and emphasis behind a separate native button and hidden inline content", () => {
         const html = renderSpans(
             "Before [Joe *Blow*]{.name .secret data-type=being/npc} after.",
         ).markdown;
-        expect(html).toContain('class="name secret"');
+        expect(html).toContain('class="name spoiler"');
         expect(html).toContain('<button type="button"');
         expect(html).toContain('aria-expanded="false"');
         expect(html).toContain("hidden");
@@ -52,14 +64,14 @@ describe("inline spoiler presentation", () => {
     it("retains available links and only conceals secret destinations", () => {
         const ctx = web(false, "/truth/");
         expect(resolveWebWikilinks("[[doc-truth#detail|Detail]]", ctx)).toBe(
-            "[[Detail](/truth/#detail)]{.secret}",
+            "[[Detail](/truth/#detail)]{.spoiler}",
         );
         expect(resolveWebWikilinks("[[doc-truth#open|Open]]{.show}", ctx)).toBe(
             "[Open](/truth/#open)",
         );
         expect(resolveWebWikilinks("[[doc-truth#end|End]]", ctx)).toBe("[End](/truth/#end)");
         expect(resolveWebWikilinks(body + "\n[[#detail|Detail]]", ctx)).toContain(
-            "[[Detail](#detail)]{.secret}",
+            "[[Detail](#detail)]{.spoiler}",
         );
     });
     it("does not let .show suppress unknown-anchor or identity errors", () => {
@@ -90,7 +102,7 @@ describe("inline spoiler presentation", () => {
         expect(normal).toMatch(/^@UUID\[.*\]\{Truth\}$/);
         expect(convertWikilinks("[[doc-truth|Truth]]{.show}", ctx).markdown).toBe(normal);
         expect(renderFoundryMarkdown("[Joe *Blow*]{.name .secret}")).toContain(
-            'class="name secret"',
+            'class="name spoiler"',
         );
     });
     it("makes Foundry secret spans focusable without changing their nested content", () => {
@@ -104,13 +116,13 @@ describe("inline spoiler presentation", () => {
         expect(html).toContain("<em>Blow</em>");
         expect(html).toContain('<a href="https://example.test">a link</a>');
         expect(renderFoundryMarkdown("[Ordinary]{.name}")).not.toContain("data-inline-spoiler");
-        expect(html).not.toContain("inline-secret-label");
+        expect(html).not.toContain("inline-spoiler-label");
     });
     it("marks opaque preview tokens from parsed secret classes", () => {
         const parser = new MarkdownIt().use(spanMarkdownPlugin, { source: true });
         const tokens = parser.parseInline("[Source]{.name .secret} and [Public]{.name}", {});
         const spans = tokens[0].children!.filter((token: any) => token.type === "span_source");
-        expect(spans.map((token: any) => token.meta.secret)).toEqual([true, false]);
+        expect(spans.map((token: any) => token.meta.spoiler)).toEqual([true, false]);
     });
     it("ignores inline secrecy in books while retaining name styling and emphasis", () => {
         expect(markdownToTypst("[Joe *Blow*]{.name .secret}")).toBe(
@@ -146,7 +158,7 @@ describe("inline spoiler presentation", () => {
             expect(result).toContain('stroke: (left: 2pt + rgb("#5c4b8a"))');
             expect(result).toContain('text(fill: rgb("#5c4b8a"), weight: "bold")');
             expect(result).toContain(
-                source.includes("Only") ? "[! Only #emph[GMs]]" : "[! Secret]",
+                source.includes("Only") ? "[! Only #emph[GMs]]" : "[! Spoiler]",
             );
             expect(result).toContain(
                 source.includes("Section") ? "Section content."
@@ -158,6 +170,18 @@ describe("inline spoiler presentation", () => {
 });
 
 describe("shared spoiler audience metadata", () => {
+    it("publishes both spoiler and legacy anchor fields", () => {
+        const record = buildIndexRecord({
+            frontmatter: { type: "doc", shortcode: "truth", name: { full: "Truth" } },
+            relPath: "Truth.md",
+            contentPackage: "demo",
+            body: ":::spoiler\n[Hidden]{#clue}\n:::",
+        });
+        expect(record.anchors.find((anchor) => anchor.slug === "clue")).toMatchObject({
+            spoiler: true,
+            secret: true,
+        });
+    });
     it("matches and parses the entire trailing attribute block", () => {
         const source = '[[doc-truth|Truth]]{.show data-caption="with } brace"}';
         const match = [...source.matchAll(WIKILINK)][0];

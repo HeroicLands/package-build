@@ -33,15 +33,15 @@ export const CONTENT_INDEX_RULES = ownedBy(PIPELINE_STAGES, [
         description: "A note reference names a note address.",
     },
     {
-        code: "content.secret-reference-key",
+        code: "content.spoiler-reference-key",
         description: "A spoiler reference contains only declared keys.",
     },
     {
-        code: "content.secret-reference-flag",
+        code: "content.spoiler-reference-flag",
         description: "A spoiler reference sets `spoiler` to true.",
     },
     {
-        code: "content.secret-reference-target",
+        code: "content.spoiler-reference-target",
         description: "A spoiler reference names an address.",
     },
     { code: "content.address-map", description: "An address-keyed field is a map." },

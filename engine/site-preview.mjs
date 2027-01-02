@@ -200,10 +200,10 @@ export function previewStyles() {
 .hl-preview .dictionary > div > dd > p:first-child { display:inline; }
 @media (max-width:600px) { .hl-preview .dictionary { --indent:100px; } }
 .hl-preview .hl-preview-span, .hl-preview .hl-preview-span .hl-preview-attribute, .hl-preview .hl-preview-span .hl-preview-bracket { font-weight:700!important; }
-.hl-preview .hl-preview-secret { cursor:help; }
-.hl-preview .hl-preview-secret:not(:hover):not(:focus):not(:focus-within) .hl-preview-secret-content { color:transparent!important; background-color:var(--hl-fg)!important; text-shadow:none!important; }
-.hl-preview .hl-preview-secret:not(:hover):not(:focus):not(:focus-within) .hl-preview-secret-content * { color:transparent!important; -webkit-text-fill-color:transparent!important; visibility:hidden!important; text-shadow:none!important; text-decoration-color:transparent!important; }
-.hl-preview .hl-preview-secret:focus { outline:2px solid var(--hl-blue); outline-offset:2px; }
+.hl-preview .hl-preview-spoiler { cursor:help; }
+.hl-preview .hl-preview-spoiler:not(:hover):not(:focus):not(:focus-within) .hl-preview-spoiler-content { color:transparent!important; background-color:var(--hl-fg)!important; text-shadow:none!important; }
+.hl-preview .hl-preview-spoiler:not(:hover):not(:focus):not(:focus-within) .hl-preview-spoiler-content * { color:transparent!important; -webkit-text-fill-color:transparent!important; visibility:hidden!important; text-shadow:none!important; text-decoration-color:transparent!important; }
+.hl-preview .hl-preview-spoiler:focus { outline:2px solid var(--hl-blue); outline-offset:2px; }
 .hl-preview .hl-preview-infobox dd { margin:0 0 .5rem; white-space:pre-wrap; }
 .hl-preview .hl-preview-align-center { text-align:center; }
 .hl-preview .hl-preview-align-right { text-align:right; }
