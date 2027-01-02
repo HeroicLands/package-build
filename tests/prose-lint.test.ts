@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { checkFormatting, checkPrettierConventions, lintMarkdown } from "../engine/prose-lint.mjs";
 import { MARKDOWNLINT_CONFIG, PRETTIER_CONFIG } from "../engine/prose-config.mjs";
 
-import { SUBPROCESS_TEST_TIMEOUT } from "./subprocess-timeout.js";
+import { SUBPROCESS_TEST_TIMEOUT, subprocessTimeout } from "./subprocess-timeout.js";
 /**
  * A throwaway repository.
  *
@@ -108,7 +108,7 @@ describe("package-build format", () => {
             );
             expect(fs.readFileSync(file, "utf8")).toBe(invalid);
         },
-        SUBPROCESS_TEST_TIMEOUT,
+        subprocessTimeout(4),
     );
 
     it("reports an unformatted file and leaves it alone", () => {

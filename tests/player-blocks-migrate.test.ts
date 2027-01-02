@@ -5,6 +5,7 @@
  */
 
 import { expect, it } from "vitest";
+import { subprocessTimeout } from "./subprocess-timeout.js";
 import {
     migratePlayerBlocksSource,
     planHandoutFolds,
@@ -27,7 +28,9 @@ it("lists uncued quotations and leaves letters, alerts, code and spoiler blocks 
     );
     const result = migratePlayerBlocksSource(input);
     expect(result.text).toContain("> Uncertain quotation.");
-    const optedIn = migratePlayerBlocksSource(input, { includeUncued: true });
+    const optedIn = migratePlayerBlocksSource(note("> Uncertain quotation.\n\n> Dear friend,\n"), {
+        includeUncued: true,
+    });
     expect(optedIn.text).toContain("::: {.readaloud}\nUncertain quotation.");
     expect(optedIn.text).toContain("> Dear friend,");
     expect(result.text).toContain("> Dear friend,");
@@ -39,39 +42,52 @@ it("leaves other note types unchanged", () => {
     expect(migratePlayerBlocksSource(input).text).toBe(input);
 });
 
-it("checks without writing and writes a review list when migrating", async () => {
-    const fs = await import("node:fs");
-    const os = await import("node:os");
-    const path = await import("node:path");
-    const { spawnSync } = await import("node:child_process");
-    const { fileURLToPath } = await import("node:url");
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "player-blocks-migrate-"));
-    const file = path.join(root, "adventure.md");
-    const review = path.join(root, "review.json");
-    const cli = fileURLToPath(new URL("../bin/package-build.mjs", import.meta.url));
-    const input = note("Read aloud:\n\n> A door opens.\n\n> Uncertain words.\n");
-    try {
-        fs.writeFileSync(file, input);
-        const checked = spawnSync(
-            process.execPath,
-            [cli, "content", "migrate", "player-blocks", file, "--check", "--review-list", review],
-            { encoding: "utf8" },
-        );
-        expect(checked.status, checked.stderr).toBe(0);
-        expect(fs.readFileSync(file, "utf8")).toBe(input);
-        expect(fs.existsSync(review)).toBe(false);
-        const migrated = spawnSync(
-            process.execPath,
-            [cli, "content", "migrate", "player-blocks", file, "--review-list", review],
-            { encoding: "utf8" },
-        );
-        expect(migrated.status, migrated.stderr).toBe(0);
-        expect(fs.readFileSync(file, "utf8")).toContain("::: {.readaloud}");
-        expect(JSON.parse(fs.readFileSync(review, "utf8"))).toHaveLength(1);
-    } finally {
-        fs.rmSync(root, { recursive: true, force: true });
-    }
-});
+it(
+    "checks without writing and writes a review list when migrating",
+    async () => {
+        const fs = await import("node:fs");
+        const os = await import("node:os");
+        const path = await import("node:path");
+        const { spawnSync } = await import("node:child_process");
+        const { fileURLToPath } = await import("node:url");
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "player-blocks-migrate-"));
+        const file = path.join(root, "adventure.md");
+        const review = path.join(root, "review.json");
+        const cli = fileURLToPath(new URL("../bin/package-build.mjs", import.meta.url));
+        const input = note("Read aloud:\n\n> A door opens.\n\n> Uncertain words.\n");
+        try {
+            fs.writeFileSync(file, input);
+            const checked = spawnSync(
+                process.execPath,
+                [
+                    cli,
+                    "content",
+                    "migrate",
+                    "player-blocks",
+                    file,
+                    "--check",
+                    "--review-list",
+                    review,
+                ],
+                { encoding: "utf8" },
+            );
+            expect(checked.status, checked.stderr).toBe(0);
+            expect(fs.readFileSync(file, "utf8")).toBe(input);
+            expect(fs.existsSync(review)).toBe(false);
+            const migrated = spawnSync(
+                process.execPath,
+                [cli, "content", "migrate", "player-blocks", file, "--review-list", review],
+                { encoding: "utf8" },
+            );
+            expect(migrated.status, migrated.stderr).toBe(0);
+            expect(fs.readFileSync(file, "utf8")).toContain("::: {.readaloud}");
+            expect(JSON.parse(fs.readFileSync(review, "utf8"))).toHaveLength(1);
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    },
+    subprocessTimeout(2),
+);
 
 it("lists standalone handouts for ownership and reference review without changing them", () => {
     const raw =

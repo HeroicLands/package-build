@@ -83,7 +83,7 @@ Janapada
 
 # Verse {#verse}
 
-::: {.verse form=ballad lang=en}
+::: {.verse form=ballad lang=en title="A ballad"}
 The lantern burns beside the gate,/
 .The harbor sleeps below.
 
@@ -157,7 +157,7 @@ An image directive sits on its own line:
 
 # Signs {#signs}
 
-The name [Ra]{.glyph slug=ra display=inline} is written with one sign, [the sun god]{.glyph slug=ra frame=tablet display=inline} sits in a frame, and [the sun]{.glyph slug=ra display=block} stands alone.
+The name [Ra]{.glyph slug=ra display=inline} and [Ra]{.glyph slug=ra size=inline} is written with one sign, [the sun god]{.glyph slug=ra frame=tablet display=inline} sits in a frame, and [the sun]{.glyph slug=ra display=block} stands alone.
 
 A seal stands in the middle of a sentence, [Ta Kheperu]{.cartouche slug=takheperu caption="The Land of Kheper"}, and the line goes on.
 
@@ -233,7 +233,7 @@ The annotated inscription is [thirun[^script-word] sorima]{lang=vyl enc=vylsemar
 
 The annotated reply is [thirun[^quoted-word] sorima/..mamu anthrasos.]{.verse lang=vyl enc=vylsemaronenc}.
 
-```scroll {rows=3 cols=3 lang=tsu font=teng-chou enc=tsutengenc}
+```scroll {rows=3 cols=3 lang=tsu font=teng-chou enc=tsutengenc title="A scroll"}
 chen teng
 chou _hing_
 

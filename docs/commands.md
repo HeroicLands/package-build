@@ -5120,7 +5120,7 @@ Converts explicitly cued top-level plain blockquotes in adventure notes to `.rea
 - `--include-uncued` converts eligible uncued quotations and lists them for review. The default is false.
 - `--fold-handouts` scans the complete configured content tree for eligible single-owner handouts. Omit `paths` in this mode. The default is false.
 - `--check` previews changes and prints review items to standard output. The default is false.
-- `--review-list FILE` writes review items as JSON in write mode. The default is standard output. Choose a file that does not alias an input note. In folding mode, choose a file outside the content tree.
+- `--review-list` writes review items as JSON in write mode. The default is standard output. Choose a file that does not alias an input note. In folding mode, choose a file outside the content tree.
 
 **EXIT STATUS**
 

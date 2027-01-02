@@ -9,7 +9,7 @@ import { joinAddress, splitAddress } from "./address-render.mjs";
 const RULE_CODE = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/;
 const STAGE_NAME = /^[a-z][a-z0-9-]*$/;
 
-/** Legacy waiver names for the corresponding spoiler rules. */
+/** Alternate waiver names for the corresponding spoiler rules. */
 export const SPOILER_RULE_ALIASES = Object.freeze(
     Object.fromEntries(
         [
