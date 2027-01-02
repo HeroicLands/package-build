@@ -157,6 +157,13 @@ describe("player blocks", () => {
             ),
         ).not.toContain("content.player-holds-alert");
     });
+    it("keeps a lazy quote fence literal outside a container", () => {
+        const source = "> Quoted example.\n:::\n\n::: {.readaloud}\n> Spoken.\n:::";
+        const result = scanBlocks(source);
+        expect(result.errors).toEqual([]);
+        expect(result.blocks).toHaveLength(1);
+        expect(result.blocks[0].role).toBe("readaloud");
+    });
     it("reports spoiler headings and warns for inline spoilers outside code", () => {
         const source =
             "::: {.readaloud}\n## Hidden {#hidden .spoiler}\n[Hidden]{.spoiler}\n`[Example]{.spoiler}`\n:::";
