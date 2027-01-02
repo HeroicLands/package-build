@@ -923,9 +923,9 @@ describe("ref on a name span", () => {
         expect(check({ file: "A.md", raw: "[Haven]{.name addr=place-unwritten}" })).toMatchObject([
             { severity: "warning", rule: "name.ref-unresolved" },
         ]);
-        expect(check({ file: "A.md", raw: "[Haven]{.name addr=notatype-unwritten}" })).toMatchObject(
-            [{ severity: "error", rule: "name.ref-invalid" }],
-        );
+        expect(
+            check({ file: "A.md", raw: "[Haven]{.name addr=notatype-unwritten}" }),
+        ).toMatchObject([{ severity: "error", rule: "name.ref-invalid" }]);
     });
 
     it("keeps a malformed address as an error", () => {
