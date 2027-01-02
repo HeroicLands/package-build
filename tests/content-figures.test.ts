@@ -48,7 +48,8 @@ describe("leading captions", () => {
         expect(result.errors).toEqual([]);
         expect(result.markdown).toContain('id="a"');
         expect(result.markdown).toContain("content-figure-poem wide");
-        expect(result.markdown).toContain('lang="en" title="A &amp; B"');
+        expect(result.markdown).toContain('lang="en"');
+        expect(result.markdown).toContain('<header class="block-title">A &amp; B</header>');
         expect(result.markdown).toContain("Poem 1: A caption");
     });
     it.each(["# Heading", "- Item", "---", "", ":@ Second\n\nBody."])(
