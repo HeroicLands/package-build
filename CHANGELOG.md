@@ -1,5 +1,54 @@
 # @heroiclands/package-build
 
+## 26.0.7
+
+**Languages and scripts**
+
+- Built word pieces show the declared meanings of complete register names.
+- Built word pieces show the meanings of declared roots.
+
+**Content and notes**
+
+- Adventure guidance distinguishes campaign adventures and one-shots by their rewards and campaign links.
+- Authors can migrate caption `type` to `kind` and glyph `size` to `display` with `content migrate attributes`.
+- The command also updates `ref` expression `form` to `show` and `.name` span `ref` to `addr`.
+- `--check` previews migrations and reports conflicting spellings.
+- Unknown markup attributes produce warnings with spelling suggestions, and language formatting in a heading belongs on a span in its text.
+- The Markdown and formatting commands report attribute warnings without failing. Errors fail, and ordinary fixes can proceed in notes that also carry warnings.
+- Captions accept `kind` to choose their numbered category; `type` remains accepted.
+- Caption references accept `show` to choose their label; `form` remains accepted.
+- Glyphs accept `display` for inline or block placement; `size` remains accepted.
+- Name spans accept `addr` to tie a spelling to a note, with an optional type and subtype; `ref` remains accepted with a warning.
+- Missing relationship and inline name targets produce warnings while content compiles.
+- Spoiler skill references in embedded items stay out of the default view and appear in the full view.
+- Spoiler reference helpers use spoiler names; the existing imports remain available.
+- Decoded spoiler flags use `spoiler`, while authored `secret` flags remain accepted.
+- Verse and scroll blocks display authored titles on the site, in Foundry and in books. Scroll anchors survive language rendering.
+- Alerts and captions apply language, encoding and font choices through the shared run reader. Captioned blocks display authored titles.
+- Unknown verse and scroll attributes warn and are left out of the published page.
+
+**Rendering and sites**
+
+- Adventure handouts have player pages on the site and in Foundry journals.
+- Read-aloud text and handouts use player-facing blocks.
+- An adventure migration command converts explicitly cued read-aloud text and lists uncertain quotations for review.
+- A div fence displays its title above its body.
+- Read-aloud and handout blocks have shaded boxes and left rules in Foundry, editor previews, sites and books. Authored titles appear in the book boxes.
+- Handouts with colliding anchors stay inline with one located warning. Other handouts keep their own pages.
+- Single-note site previews rebuild the whole site for adventure handouts, without rebuilding for ordinary divs.
+- The authoring guides explain handout pages and Foundry ownership. An adventure with an extracted handout becomes Limited, so its title appears in the players’ journal sidebar.
+- A fence marked `.spoiler` uses the same disclosure as a named spoiler fence.
+- A spoiler fence accepts language and script formatting for its body.
+- Spoiler sections use the heading “Spoiler”; web, preview and inline control classes and hooks use `spoiler` in place of `secret`.
+- Foundry spoiler section IDs use the `spoiler-` prefix; scanned blocks and their names use `spoiler`.
+- Spoiler anchors publish both markers; renamed diagnostic rules accept their `secret` waiver spellings for one release.
+- Web hooks use `data-inline-spoiler`, `inline-spoiler-toggle`, `inline-spoiler-content`, `hl-preview-spoiler` and `--block-spoiler`.
+- Teng Chou text renders one and a half times larger on sites and in Foundry, so verse, scrolls and inline runs match the size of the Roman text beside them.
+
+**Builds and commands**
+
+- Spoiler migration reports notes whose front matter needs formatting after the rewrite.
+
 ## 26.0.6
 
 **Content and notes**
