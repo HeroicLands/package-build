@@ -15,7 +15,11 @@ import { lintFrontmatter } from "../engine/frontmatter-lint.mjs";
 import { NOTE_VOCABULARY, BEING_LOOK_VOCABULARY, dataFields } from "../engine/note-vocabulary.mjs";
 import { buildLinkIndex } from "../engine/content-links.mjs";
 import { profileFindings } from "../engine/appearance-profile.mjs";
-import { cultureHierarchyProblems, cultureFieldSource } from "../engine/culture-parents.mjs";
+import {
+    cultureHierarchyProblems,
+    cultureFieldSource,
+    cultureInheritance,
+} from "../engine/culture-parents.mjs";
 import { NOTE_SCHEMAS } from "../sohl/note-schemas.mjs";
 
 const roots: string[] = [];
@@ -54,7 +58,7 @@ function recordAt(entries: any[], shortcode: string) {
 function dataAt(entries: any[], shortcode: string) {
     return recordAt(entries, shortcode).data;
 }
-function lint(entries: Record<string, any>) {
+function lint(entries: Record<string, any>, hierarchy = false) {
     const notes = Object.entries(entries).map(([shortcode, fields]) => {
         const fm = { type: "lore", subType: "culture", shortcode, ...fields };
         const raw = `---\n${YAML.stringify(fm)}---\nA people.\n`;
@@ -68,7 +72,9 @@ function lint(entries: Record<string, any>) {
         addressHit: (key: string) =>
             notes.find((note) => key === `sohl-note-${note.type}-${note.fm.shortcode}`),
     };
-    return lintFrontmatter(index, { schemas: NOTE_SCHEMAS, vocabulary: NOTE_VOCABULARY }).findings;
+    return hierarchy ?
+            cultureInheritance(index).findings
+        :   lintFrontmatter(index, { schemas: NOTE_SCHEMAS, vocabulary: NOTE_VOCABULARY }).findings;
 }
 afterEach(() => {
     for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
@@ -300,11 +306,14 @@ describe("culture parents", () => {
         expect(findings.some((f) => f.message.includes("not culture"))).toBe(true);
     });
     it("reports every cyclic edge including self-parenting", () => {
-        const findings = lint({
-            one: { data: { parents: ["two"] } },
-            two: { data: { parents: ["one"] } },
-            self: { data: { parents: ["self"] } },
-        });
+        const findings = lint(
+            {
+                one: { data: { parents: ["two"] } },
+                two: { data: { parents: ["one"] } },
+                self: { data: { parents: ["self"] } },
+            },
+            true,
+        );
         expect(findings.filter((f) => f.message.includes("cycle"))).toHaveLength(3);
         expect(findings.filter((f) => f.message.includes("cycle")).every((f) => f.line === 7)).toBe(
             true,

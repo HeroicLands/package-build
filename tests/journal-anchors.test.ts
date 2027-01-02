@@ -499,13 +499,14 @@ it("extracts nested handouts in order without shifting later page identities", (
         anchorPageId(id, "two"),
     ]);
     expect(doc.pages.some((page) => page._id === anchorPageId(id, "later"))).toBe(true);
-    expect(() =>
-        buildJournalEntry({
-            id,
-            name: "Adventure",
-            playerHandouts: true,
-            markdown:
-                "Text.\n\n::: {.handout #same title=One}\nFirst.\n:::\n\n::: {.handout #same title=Two}\nSecond.\n:::",
-        }),
-    ).toThrow(/duplicate handout/);
+    const collision = buildJournalEntry({
+        id,
+        name: "Adventure",
+        playerHandouts: true,
+        markdown:
+            "Text.\n\n::: {.handout #same title=One}\nFirst.\n:::\n\n::: {.handout #same title=Two}\nSecond.\n:::",
+    });
+    expect(collision.pages.some((page) => page._id === anchorPageId(id, "same"))).toBe(false);
+    expect(JSON.stringify(collision.pages)).toContain("First.");
+    expect(JSON.stringify(collision.pages)).toContain("Second.");
 });

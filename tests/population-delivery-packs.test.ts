@@ -100,8 +100,8 @@ async function compile(tree, corpus, name: string) {
 }
 
 it.each([
-    { privatePack: false, seat: { ref: "place-vale", secret: true }, expected: null },
-    { privatePack: true, seat: { ref: "place-vale", secret: true }, expected: "vale" },
+    { privatePack: false, seat: { ref: "place-vale", spoiler: true }, expected: null },
+    { privatePack: true, seat: { ref: "place-vale", spoiler: true }, expected: "vale" },
     { privatePack: false, seat: "place-vale", expected: "vale" },
     { privatePack: false, seat: null, expected: null },
 ])(
@@ -177,13 +177,13 @@ it.each([false, true])(
             :   {},
         );
         tree.add("vale", {
-            government: { ref: "affiliation-realm", secret: true },
+            government: { ref: "affiliation-realm", spoiler: true },
             population: { actual: 2300, apparent: 800 },
         });
         tree.add(
             "realm",
             {
-                seat: { ref: "place-vale", secret: true },
+                seat: { ref: "place-vale", spoiler: true },
                 territorial_population: { actual: 2300, apparent: 2300 },
             },
             "The realm.",
@@ -274,7 +274,7 @@ it.each([false, true])(
 
 it("warns and compiles a missing secret relationship target", async () => {
     const tree = input(packs.slice(0, 1));
-    tree.add("vale", { government: { ref: "affiliation-missing", secret: true } });
+    tree.add("vale", { government: { ref: "affiliation-missing", spoiler: true } });
     const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
@@ -332,7 +332,7 @@ it.each(["secret", "spoiler"])(
             const supplement = docs.find((doc) => doc.name === "hero — Private facts");
             expect(supplement).toBeDefined();
             const reveal = supplement.pages.map((entry) => entry.text.content).join("\n");
-            expect(reveal).toMatch(/<section class="secret"/);
+            expect(reveal).toMatch(/<section class="spoiler secret"/);
             expect(reveal).toContain("skill-hidden");
         } finally {
             await session.dispose();
@@ -349,7 +349,10 @@ it.each(["gm", "private-default"])(
         tree.add("vale", {});
         tree.add(
             "realm",
-            { seat: { ref: "place-vale", secret: true }, territorial_population: { actual: 2300 } },
+            {
+                seat: { ref: "place-vale", spoiler: true },
+                territorial_population: { actual: 2300 },
+            },
             "A realm account.",
             { type: "affiliation", subType: "polity", ...(mode === "gm" ? { tags: ["gm"] } : {}) },
         );
@@ -376,14 +379,14 @@ it("compiles a relationship-only public supplement and one complete GM journal",
         systems: { sohl: { compatibility: { verified: "0.9.0" } } },
     });
     tree.add("vale", {
-        government: { ref: "affiliation-realm", secret: true },
+        government: { ref: "affiliation-realm", spoiler: true },
         population: { actual: 20, apparent: 20 },
     });
     tree.add(
         "realm",
         {
             pack: "private",
-            seat: { ref: "place-vale", secret: true },
+            seat: { ref: "place-vale", spoiler: true },
             population: { actual: 20 },
             territorial_population: { actual: 20 },
         },

@@ -1591,6 +1591,8 @@ function analyseRuns(source, ctx, syntax) {
                     )
                 ),
             holes: new Map(),
+            alertDepth: construct.kind === "alert" ? construct.node.depth : undefined,
+            alertLast: construct.kind === "alert" ? construct.last : undefined,
             body: undefined,
             verseModel: construct.kind === "span" ? construct.node.verseModel : undefined,
             contentEnd: construct.kind === "span" ? construct.node.contentEnd : undefined,
@@ -1974,6 +1976,16 @@ function analyseRuns(source, ctx, syntax) {
                 ]),
             ),
         ];
+        if (owner.run.kind === "alert") {
+            for (let line = owner.run.line; line < owner.alertLast; line++) {
+                let length = 0;
+                for (let level = 0; level < owner.alertDepth; level++) {
+                    const quote = /^ {0,3}>[ \t]?/.exec(lines[line].slice(length));
+                    if (quote) length += quote[0].length;
+                }
+                if (length) excluded.push([starts[line], starts[line] + length]);
+            }
+        }
         const projectionOptions = {
             from: bounds[0],
             to: bounds[1],

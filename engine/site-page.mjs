@@ -517,13 +517,9 @@ export function renderSitePage(
         ...markupAnchorFindings(page.body),
     ])
         secretErrors.push({
+            ...error,
             file: error.file ?? page.file,
             line: error.file ? error.line : (page.bodyLine ?? 1) + error.line - 1,
-            column: error.column,
-            message: error.message,
-            ...(error.rule ? { rule: error.rule } : {}),
-            ...(error.severity ? { severity: error.severity } : {}),
-            ...(error.address ? { address: error.address } : {}),
         });
     for (const error of scanHeadingAttributes(page.body, page.bodyLine ?? 1).errors)
         headingErrors.push({ file: page.file, ...error });

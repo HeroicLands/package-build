@@ -93,6 +93,10 @@ The keeper guards the road till dawn,/
 .And keeps a light aglow.
 :::
 
+::: {.verse title="A verse"}
+The lantern shines.
+:::
+
 ::: {.verse scan=trimeter lang=tar}
 Taruna velomi sarandi
 :::
@@ -157,7 +161,7 @@ An image directive sits on its own line:
 
 # Signs {#signs}
 
-The name [Ra]{.glyph slug=ra display=inline} is written with one sign, [the sun god]{.glyph slug=ra frame=tablet display=inline} sits in a frame, and [the sun]{.glyph slug=ra display=block} stands alone.
+The name [Ra]{.glyph slug=ra display=inline} is written with one sign. The alternate spelling [Ra]{.glyph slug=ra size=inline} uses the same sign. The title [the sun god]{.glyph slug=ra frame=tablet display=inline} sits in a frame, and [the sun]{.glyph slug=ra display=block} stands alone.
 
 A seal stands in the middle of a sentence, [Ta Kheperu]{.cartouche slug=takheperu caption="The Land of Kheper"}, and the line goes on.
 
@@ -250,6 +254,10 @@ sorima thirun.
 
 ```scroll {rows=3 cols=3 lang=tsu enc=tsutengenc}
 tan tsou
+```
+
+```scroll {rows=1 cols=1 title="A scroll"}
+A short inscription.
 ```
 
 # Icons and raw markup {#icons}
