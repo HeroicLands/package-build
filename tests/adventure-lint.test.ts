@@ -1070,3 +1070,14 @@ describe("maps", () => {
         expect(result.filled).toContain("maps");
     });
 });
+
+it("reports legacy player blockquotes as information without reporting alerts or examples", () => {
+    const input = note();
+    input.body =
+        "> Spoken text.\n\n> [!NOTE]\n> A GM alert.\n\n```md\n> Example.\n```\n\n::: {.readaloud}\n> A quotation.\n:::";
+    const matches = lintAdventure(input).findings.filter(
+        (finding) => finding.rule === "adventure.v26",
+    );
+    expect(matches).toHaveLength(1);
+    expect(matches[0].severity).toBe("info");
+});

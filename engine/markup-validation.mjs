@@ -88,7 +88,10 @@ export function markupFindings(source, file, syntax, runs, { includeAnchors = fa
         ...error,
         severity: isErrorFinding(error) ? "error" : "warning",
     }));
-    const warnings = (marked?.warnings ?? []).map((warning) => ({
+    const warnings = [
+        ...((scanned?.blocks ?? scanBlocks(body)).warnings ?? []),
+        ...(marked?.warnings ?? []),
+    ].map((warning) => ({
         file,
         ...warning,
         severity: "warning",

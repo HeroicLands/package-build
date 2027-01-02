@@ -2124,3 +2124,34 @@ it.each(["missing", "ambiguous"])(
         }
     },
 );
+
+it("compiles a GM adventure with a player handout page and language markup", async () => {
+    const tree = input(packs.slice(0, 1));
+    tree.add(
+        "adventure",
+        {},
+        'An account.\n\n::: {.group}\n::: {.handout #letter title="Letter" lang=en}\nA message.\n:::\n:::\n\n# After {#after}\nPrivate details.',
+        {
+            type: "scenario",
+            subType: "adventure",
+            tags: ["gm"],
+        },
+    );
+    const session = await createContentSession({ config: tree.config });
+    try {
+        const corpus = await session.compileCorpus();
+        const docs = await compile(tree, corpus, "journals");
+        const doc = docs.find((entry) => entry.name === "adventure");
+        expect(doc.ownership).toEqual({ default: 1 });
+        const handout = doc.pages.find((page) => page.name === "Letter");
+        expect(handout.ownership).toEqual({ default: 2 });
+        expect(handout.text.content).toContain("A message.");
+        expect(handout.text.content).toContain('lang="en"');
+        for (const page of doc.pages.filter((entry) => entry !== handout))
+            expect(page.ownership).toEqual({ default: 0 });
+        expect(JSON.stringify(doc.pages)).toContain(`JournalEntryPage.${handout._id}`);
+    } finally {
+        await session.dispose();
+        tree.close();
+    }
+});

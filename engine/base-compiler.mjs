@@ -866,6 +866,7 @@ export class BasePackCompiler {
                 message: secretError.message,
                 ...inFile(secretError),
                 ...(secretError.rule ? { rule: secretError.rule } : {}),
+                ...(secretError.severity ? { severity: secretError.severity } : {}),
                 ...(secretError.address ? { address: secretError.address } : {}),
             });
         }
@@ -1455,8 +1456,13 @@ export class BasePackCompiler {
     compileNote(fm, markdown) {
         const doc = this.buildEntry(fm, markdown);
         if (isGmNote(fm)) {
-            doc.ownership = { default: 0 };
-            for (const page of doc.pages ?? []) page.ownership = { default: 0 };
+            const hasHandouts =
+                fm.type === "scenario" &&
+                fm.subType === "adventure" &&
+                (doc.pages ?? []).some((page) => page.ownership?.default === 2);
+            doc.ownership = { default: hasHandouts ? 1 : 0 };
+            for (const page of doc.pages ?? [])
+                if (page.ownership?.default !== 2) page.ownership = { default: 0 };
         }
         this.writeEntry(doc);
         return doc;

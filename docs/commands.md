@@ -5096,3 +5096,43 @@ package-build adventures path/to/adventure.md --check-body
 **SEE ALSO**
 
 [Configuration](configuration.md#adventures), [Diagnostics](diagnostics.md).
+
+### `package-build content migrate player-blocks [paths..]`
+
+**NAME**
+
+`package-build content migrate player-blocks` — migrate read-aloud passages and handouts.
+
+**SYNOPSIS**
+
+```sh
+package-build content migrate player-blocks [paths..] [--check] [--include-uncued] [--review-list FILE]
+package-build content migrate player-blocks --fold-handouts [--check] [--review-list FILE]
+```
+
+**DESCRIPTION**
+
+Converts explicitly cued top-level plain blockquotes in adventure notes to `.readaloud` blocks. Uncued quotations are listed for review. With `--include-uncued`, eligible uncued quotations are also converted and listed for review. Possible letters and attributed quotations stay unchanged. The review list records uncertain quotations, letters and standalone handouts. In folding mode, the command moves an eligible handout into its owning adventure, updates the adventure link and removes the separate note. It adds a handout to the review list when preserving its content, metadata or references requires further edits.
+
+**OPTIONS**
+
+- `paths` selects files or directories. The default is the configured content tree.
+- `--include-uncued` converts eligible uncued quotations and lists them for review. The default is false.
+- `--fold-handouts` scans the complete configured content tree for eligible single-owner handouts. Omit `paths` in this mode. The default is false.
+- `--check` previews changes and prints review items to standard output. The default is false.
+- `--review-list FILE` writes review items as JSON in write mode. The default is standard output. Choose a file that does not alias an input note. In folding mode, choose a file outside the content tree.
+
+**EXIT STATUS**
+
+A completed migration or preview exits 0, including when there are review items. Argument, configuration and file errors exit 1.
+
+**EXAMPLES**
+
+```sh
+package-build content migrate player-blocks path/to/adventure.md --check
+package-build content migrate player-blocks --fold-handouts --check
+```
+
+**SEE ALSO**
+
+[The adventure guide](guides/adventures.md) and [Diagnostics](diagnostics.md).

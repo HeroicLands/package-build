@@ -118,3 +118,71 @@ describe("secret blocks and general divs", () => {
         expect(typst).toContain("GM Only");
     });
 });
+
+describe("player blocks", () => {
+    it("renders a titled handout inline with its language", () => {
+        const source = '::: {.handout #letter title="Letter" lang=en}\nWords.\n:::';
+        expect(scanBlocks(source).blocks[0].role).toBe("handout");
+        expect(renderBlocks(source, "foundry").markdown).toContain(
+            '<aside class="handout" id="letter" title="Letter" lang="en">',
+        );
+    });
+    it("warns about both roles and checks handout attributes", () => {
+        const result = scanBlocks("::: {.readaloud .handout}\nWords.\n:::");
+        expect(result.warnings[0].rule).toBe("content.player-roles-both");
+        expect(result.errors.map((one) => one.rule)).toContain("content.handout-needs-id");
+        expect(result.errors.map((one) => one.rule)).toContain("content.handout-needs-title");
+    });
+    it("rejects handouts inside spoilers", () => {
+        const source = ':::secret\n::: {.handout #note title="Note"}\nWords.\n:::\n:::';
+        expect(scanBlocks(source).errors.map((one) => one.rule)).toContain(
+            "content.handout-in-spoiler",
+        );
+    });
+    it("finds alerts without treating code or quoted examples as alerts", () => {
+        const wrap = (body) => `::: {.readaloud}\n${body}\n:::`;
+        expect(
+            scanBlocks(wrap("> [!NOTE]\n> Secret instruction.")).errors.map((one) => one.rule),
+        ).toContain("content.player-holds-alert");
+        expect(
+            scanBlocks(wrap("```md\n> [!NOTE]\n> Example.\n```")).errors.map((one) => one.rule),
+        ).not.toContain("content.player-holds-alert");
+        expect(
+            scanBlocks(wrap("> A quotation.\n>\n> > [!NOTE]\n> > Example.")).errors.map(
+                (one) => one.rule,
+            ),
+        ).not.toContain("content.player-holds-alert");
+    });
+    it("reports spoiler headings and warns for inline spoilers outside code", () => {
+        const source =
+            "::: {.readaloud}\n## Hidden {#hidden .spoiler}\n[Hidden]{.spoiler}\n`[Example]{.spoiler}`\n:::";
+        const result = scanBlocks(source);
+        expect(result.errors.map((one) => one.rule)).toContain("content.player-holds-spoiler");
+        expect(
+            result.warnings.filter((one) => one.rule === "content.player-inline-spoiler"),
+        ).toHaveLength(1);
+    });
+    it.each(["spoiler", "secret"])("warns for inline %s in a player block", (name) => {
+        const result = scanBlocks(`::: {.readaloud}\n[Hidden]{.other .${name}}\n:::`);
+        expect(
+            result.warnings.filter((one) => one.rule === "content.player-inline-spoiler"),
+        ).toHaveLength(1);
+    });
+    it("permits read-aloud within a spoiler and rejects nested player blocks", () => {
+        const allowed = ":::secret\n::: {.readaloud}\nRead this.\n:::\n:::";
+        expect(scanBlocks(allowed).errors).toEqual([]);
+        expect(renderBlocks(allowed, "web").markdown).toContain('<aside class="readaloud">');
+        const nested = "::: {.readaloud}\n::: {.handout #letter title=Letter}\nWords.\n:::\n:::";
+        expect(scanBlocks(nested).errors.map((one) => one.rule)).toContain("content.player-nested");
+    });
+    it("rejects a handout in a spoiler heading and a spoiler class on a player block", () => {
+        const source =
+            "## Hidden {#hidden .spoiler}\n::: {.handout #letter title=Letter}\nWords.\n:::";
+        expect(scanBlocks(source).errors.map((one) => one.rule)).toContain(
+            "content.handout-in-spoiler",
+        );
+        expect(
+            scanBlocks("::: {.readaloud .spoiler}\nWords.\n:::").errors.map((one) => one.rule),
+        ).toContain("content.player-holds-spoiler");
+    });
+});

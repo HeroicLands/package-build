@@ -447,3 +447,65 @@ describe("private source page identities", () => {
         ).toThrow("repeats a private page");
     });
 });
+
+describe("adventure handout pages", () => {
+    it("writes a stable player page and links it from the authored page", () => {
+        const id = "0123456789abcdef";
+        const doc = buildJournalEntry({
+            id,
+            name: "Adventure",
+            playerHandouts: true,
+            markdown:
+                'Introduction.\n\n::: {.handout #letter title="Letter" lang=en}\nThe text.\n:::',
+        });
+        const pageId = anchorPageId(id, "letter");
+        const handout = doc.pages.find((page) => page._id === pageId);
+        expect(handout).toMatchObject({
+            name: "Letter",
+            type: "text",
+            ownership: { default: 2 },
+            _key: `!journal.pages!${id}.${pageId}`,
+        });
+        expect(handout.text.content).toContain("The text.");
+        expect(handout.text.content).toContain('lang="en"');
+        expect(doc.pages[0].text.content).toContain(
+            `@UUID[JournalEntry.${id}.JournalEntryPage.${pageId}]{Letter}`,
+        );
+        expect(doc.pages[0].text.content).not.toContain("The text.");
+    });
+    it("does not extract a handout from a spoiler or invalid block", () => {
+        for (const markdown of [
+            ':::secret\n::: {.handout #letter title="Letter"}\nWords.\n:::\n:::',
+            "::: {.handout #letter}\nWords.\n:::",
+        ]) {
+            const doc = buildJournalEntry({
+                id: "0123456789abcdef",
+                name: "Adventure",
+                markdown,
+                playerHandouts: true,
+            });
+            expect(doc.pages.some((page) => page.ownership?.default === 2)).toBe(false);
+        }
+    });
+});
+
+it("extracts nested handouts in order without shifting later page identities", () => {
+    const id = "0123456789abcdef";
+    const markdown =
+        "Introduction.\n\n::: {.group}\n::: {.handout #one title=One}\nFirst.\n:::\n::: {.handout #two title=Two}\nSecond.\n:::\n:::\n\n# Later {#later}\nText.";
+    const doc = buildJournalEntry({ id, name: "Adventure", markdown, playerHandouts: true });
+    expect(doc.pages.slice(-2).map((page) => page._id)).toEqual([
+        anchorPageId(id, "one"),
+        anchorPageId(id, "two"),
+    ]);
+    expect(doc.pages.some((page) => page._id === anchorPageId(id, "later"))).toBe(true);
+    expect(() =>
+        buildJournalEntry({
+            id,
+            name: "Adventure",
+            playerHandouts: true,
+            markdown:
+                "Text.\n\n::: {.handout #same title=One}\nFirst.\n:::\n\n::: {.handout #same title=Two}\nSecond.\n:::",
+        }),
+    ).toThrow(/duplicate handout/);
+});

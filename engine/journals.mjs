@@ -70,6 +70,7 @@ import {
 } from "./helpers.mjs";
 import { BasePackCompiler } from "./base-compiler.mjs";
 import { scanBlocks } from "./content-blocks.mjs";
+import { extractableHandouts } from "./player-handouts.mjs";
 import { anchorPageId, resolveReference } from "./wikilinks.mjs";
 import { infoboxesToHtml, linkToUuid } from "./infobox-render.mjs";
 import { noteInfoboxes } from "./infobox-registry.mjs";
@@ -952,6 +953,7 @@ export function buildPages(rawPages, entryId, noteName, figures, resolveRole, ru
  * @param {import("./content-scripts.mjs").RunContext} [params.runs] - The package's
  *   languages, faces and maps — see {@link module:engine/helpers.renderFoundryMarkdown}.
  * @param {{source: string, lineMap?: object[], generatedFrom?: number, file?: string, bodyLine?: number, referenceName?: (target: string) => string|undefined}} [params.pageSource] - Captured source provenance for a private destination.
+ * @param {boolean} [params.playerHandouts=false] - Extract player handouts into journal pages.
  * @returns {object} The JournalEntry document, keyed for the pack.
  */
 export function buildJournalEntry({
@@ -967,7 +969,28 @@ export function buildJournalEntry({
     syntax,
     runs,
     pageSource,
+    playerHandouts = false,
 }) {
+    const handouts =
+        playerHandouts ?
+            extractableHandouts(markdown).map((block) => ({
+                block,
+                pageId: anchorPageId(id, block.id),
+            }))
+        :   [];
+    if (handouts.length) {
+        const lines = markdown.split("\n");
+        for (const { block, pageId } of [...handouts].reverse()) {
+            const link = `@UUID[JournalEntry.${id}.JournalEntryPage.${pageId}]{${block.title}}`;
+            lines.splice(
+                block.start,
+                block.end - block.start + 1,
+                link,
+                ...Array(block.end - block.start).fill(""),
+            );
+        }
+        markdown = lines.join("\n");
+    }
     const rawPages = splitPages(markdown, leadName, resolveRole, syntax, pageSource);
     const pages = buildPages(
         rawPages,
@@ -977,6 +1000,33 @@ export function buildJournalEntry({
         resolveRole,
         runs,
     );
+    for (const { block, pageId } of handouts) {
+        const attributes = Object.entries(block.attributes)
+            .filter(([key]) => key !== "title")
+            .map(([key, value]) => `${key}=${JSON.stringify(value)}`)
+            .join(" ");
+        const body = `::: {.handout #${block.id} title=${JSON.stringify(block.title)} ${attributes}}\n${block.body}\n:::`;
+        pages.push({
+            _id: pageId,
+            name: block.title,
+            type: "text",
+            title: { show: true, level: 1 },
+            text: {
+                format: 1,
+                content: renderFoundryMarkdown(
+                    body,
+                    undefined,
+                    undefined,
+                    pageId,
+                    resolveRole,
+                    runs,
+                    { foundryJournal: true },
+                ),
+            },
+            ownership: { default: 2 },
+            _key: `!journal.pages!${id}.${pageId}`,
+        });
+    }
     for (const box of infoboxes) {
         const pageId = makeId("journal-infobox-page", `${id}:${box.id}`);
         pages.push({
@@ -1168,6 +1218,7 @@ export class Journals extends BasePackCompiler {
 
         return buildJournalEntry({
             syntax: this.corpus?.syntax,
+            playerHandouts: fm.type === "scenario" && fm.subType === "adventure",
             pageSource,
             id,
             name,

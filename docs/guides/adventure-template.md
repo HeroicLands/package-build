@@ -56,7 +56,7 @@ data:
   # leads are suggested next scenes, never a required path.
   # Each list entry is {id, ref, text, condition}; an obstacle adds kind, cast, odds and without.
   # Every text is GM-facing: the GM decides what players learn. Players see objectives
-  # by their visibility, and the notes that rewards name in ref, such as a handout.
+  # by their visibility, and the handout blocks or notes that rewards name in ref.
   # A ref is [address][#anchor]; quote a ref that starts with #, as "#R1".
   # A cast entry is {ref, name, text, role, count}: name is what the GM calls them,
   # count how many are present (0, 1, 2 and up); a vague number goes in text.
@@ -95,8 +95,8 @@ data:
         - { id: P1, text: Place title, role: area } # a keyed place with no note of its own
       cultures: [] # - {ref: lore-shortcode, role: host}
       prerequisites: [] # what the whole adventure needs, earlier adventures included
-      # what the party can gain in any scene; a handout is its own lore note
-      # (subType handout, tagged printable), named here as a reward
+      # what the party can gain in any scene; a handout reward names its
+      # block anchor, or a separate lore note (subType handout, tagged printable)
       rewards:
         - { ref: lore-handout-shortcode, text: The letter the party may find }
       # the map of the whole adventure: a map note, or an image for a plain picture
@@ -217,7 +217,7 @@ How to use this template
 - Fill in the front matter first. It holds the structure. The body holds the words.
 - Keep the draft tag while the adventure has holes. Track a problem in the issue tracker, or write it in the prose where the GM must know of it.
 - For each section you use, the second-level heading, the ID formats and the field labels shown here are recommended. The report and the GM find each part by them, and nothing breaks when one differs. Any field may be deleted.
-- Everything is a spoiler for players, except plain blockquotes, which are player-facing. An alert (> [!TIP], > [!WARNING], > [!IMPORTANT], > [!NOTE]) speaks to the GM.
+- Everything is a spoiler for players, except `.readaloud` and `.handout` blocks, which are player-facing. Plain blockquotes remain supported as player text; use explicit player blocks for new text. An alert (> [!TIP], > [!WARNING], > [!IMPORTANT], > [!NOTE]) speaks to the GM.
 - The page title comes from name.full, so the body opens at At a glance.
 - Follow the package's own rules for names, links and prose.
 - Each scene card has the fields its role suggests, as the guide's Fields by scene role table sets out. Delete a field you do not use.

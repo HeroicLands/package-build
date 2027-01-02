@@ -580,6 +580,10 @@ describe("text set in one of the faces", () => {
                 path.join(content, "Rules", "Encoding.md"),
                 "---\ntype: doc\nsubType: reference\nshortcode: semaron\nname: {full: Test Semaron Encoding}\ndata:\n  language: und\n  font: semaron-kuriale\n  mappings: {k: KALPEZA_MIN}\n  rules: {normalization: NFC, matching: longest-first, roundTrip: none}\n---\n\nThe selected native writing.\n",
             );
+            fs.writeFileSync(
+                path.join(content, "Rules", "Adventure.md"),
+                '---\ntype: scenario\nsubType: adventure\nshortcode: scriptstory\nname: {full: Script Story}\ntags: [gm]\n---\n\nHidden.\n\n::: {.handout #letter title="Letter" lang=und enc=semaron font=semaron-kuriale}\n⟦U+F0239⟧\n:::\n',
+            );
             const result = buildSite({
                 config: defineConfig({
                     rootDir: site,
@@ -596,8 +600,82 @@ describe("text set in one of the faces", () => {
             const page = builtPages(result)["doc-carved.md"];
             expect(page).toContain("hl-semaron-kuriale");
             expect(page).toContain("data-pagefind-ignore");
+            const handout = builtPages(result)["scenario-scriptstory/letter.md"];
+            expect(handout).toContain("hl-semaron-kuriale");
+            expect(handout).not.toContain("Hidden.");
         } finally {
             fs.rmSync(site, { recursive: true, force: true });
         }
     });
+});
+
+it("publishes only a validated handout at its child address", () => {
+    const file = note(
+        "Adventures/Handout.md",
+        `type: scenario\nsubType: adventure\nshortcode: handouttest\nname: {full: Adventure}\ntags: [gm]`,
+        'Private adventure text.\n\n::: {.handout #letter title="Letter" lang=en}\nPublic letter.\n:::\n',
+    );
+    try {
+        const result = buildSite({ config: configFor() });
+        const child = result.site?.pages.find((entry) =>
+            entry.page.url.endsWith("/scenario-handouttest/letter/"),
+        );
+        expect(child).toBeDefined();
+        expect(child.markdown).toContain("Public letter.");
+        expect(child.markdown).not.toContain("Private adventure text.");
+        expect(child.data.tags ?? []).not.toContain("gm");
+        const parent = result.site?.pages.find((entry) =>
+            entry.page.url.endsWith("/scenario-handouttest/"),
+        );
+        expect(parent.markdown).toContain(child.page.url);
+    } finally {
+        fs.rmSync(file);
+    }
+});
+
+it("does not publish a handout inside a spoiler", () => {
+    const file = note(
+        "Adventures/Blocked.md",
+        `type: scenario\nsubType: adventure\nshortcode: blockedhandout\nname: {full: Adventure}\ntags: [gm]`,
+        ":::secret\n::: {.handout #letter title=Letter}\nHidden.\n:::\n:::\n",
+    );
+    try {
+        const result = buildSite({ config: configFor() });
+        expect(
+            result.site?.pages.some((entry) =>
+                entry.page.url.endsWith("/scenario-blockedhandout/letter/"),
+            ),
+        ).not.toBe(true);
+    } finally {
+        fs.rmSync(file);
+    }
+});
+
+it("warns once for colliding handouts and preserves their inline prose", () => {
+    const file = note(
+        "Adventures/Colliding.md",
+        "type: scenario\nsubType: adventure\nshortcode: collidinghandouts\nname: {full: Adventure}\ntags: [gm]",
+        '::: {.handout #letter title="First"}\nFirst letter.\n:::\n\n::: {.handout #letter title="Second"}\nSecond letter.\n:::\n',
+    );
+    try {
+        const result = buildSite({ config: configFor() });
+        const findings = result.secretErrors.filter(
+            (one) => one.rule === "content.handout-anchor-duplicate",
+        );
+        expect(findings).toEqual([
+            expect.objectContaining({ file, severity: "warning", column: 1 }),
+        ]);
+        const parent = result.site?.pages.find((entry) =>
+            entry.page.url.endsWith("/scenario-collidinghandouts/"),
+        );
+        expect(parent.markdown).toContain("First letter.");
+        expect(parent.markdown).toContain("Second letter.");
+        expect(
+            result.site?.pages.some((entry) =>
+                entry.page.url.endsWith("/scenario-collidinghandouts/letter/"),
+            ),
+        ).toBe(false);
+    } finally {
+        fs.rmSync(file);
+    }
 });

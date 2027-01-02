@@ -828,4 +828,12 @@
     background-color: var(--pb-code-deletion-fill, light-dark(#ffebe9, #67060c));
 }
 
+:is(.journal-entry-page, .journal-entry-content, .editor-content, .prosemirror)
+    :is(.readaloud, .handout) {
+    border-inline-start: 0.25rem solid currentColor;
+    background: color-mix(in srgb, currentColor 8%, transparent);
+    margin-block: 1rem;
+    padding: 0.75rem 1rem;
+}
+
 /* /preview:shared */

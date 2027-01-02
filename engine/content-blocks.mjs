@@ -47,6 +47,9 @@ import MarkdownIt from "markdown-it";
 import { blockTokens } from "./markdown-blocks.mjs";
 import { parseExtensionAttributes, refusedAttributeFindings } from "./extension-attributes.mjs";
 import { SECRET, SPOILER, spoilerClass } from "./spoiler-aliases.mjs";
+import { scanAlerts } from "./content-alerts.mjs";
+import { scanSpans } from "./content-spans.mjs";
+import { scanHeadingAttributes } from "./heading-attributes.mjs";
 import { scanVerse, renderVerse } from "./content-verse.mjs";
 import { renderScroll, scanScrolls } from "./content-scroll.mjs";
 import { WITHHELD_CLASS, parseHeadingLine, withheldSections } from "./heading-attributes.mjs";
@@ -91,14 +94,16 @@ function escapeAttribute(value) {
  * Both `:::spoiler` and `:::secret` open a block named `spoiler`.
  *
  * @param {string} source - Markdown that may contain named blocks.
- * @returns {{blocks: Array<{name: string, title: string, id: string, classes: string[], attributes: Record<string, string>, start: number, end: number, body: string}>, errors: Array<{line: number, column: number, message: string, rule?: string}>, unsafeSpoilers: Array<{line: number, column: number}>}}
+ * @returns {{blocks: Array<{name: string, title: string, id: string, classes: string[], attributes: Record<string, string>, start: number, end: number, body: string, role?: string, spoiler?: boolean}>, errors: Array<{line: number, column: number, message: string, rule?: string}>, unsafeSpoilers: Array<{line: number, column: number}>}}
  */
 export function scanBlocks(source) {
     const lines = String(source ?? "").split(/\r?\n/),
         blocks = [],
-        errors = [];
+        errors = [],
+        warnings = [];
     const stack = [];
     const spoilerNodes = [];
+    const withheld = withheldSections(source).sections;
     // A bare fence can belong to a quote through lazy continuation.
     // Parser ranges decide whether it can delimit a container.
     const literalLines = new Set();
@@ -127,6 +132,39 @@ export function scanBlocks(source) {
                 .slice(block.start + 1, i)
                 .join("\n")
                 .trim();
+            if (block.role) {
+                const body = lines.slice(block.start + 1, i).join("\n");
+                for (const alert of scanAlerts(body).blocks.filter((one) => one.depth === 1))
+                    errors.push({
+                        line: block.start + alert.start + 2,
+                        column: 1,
+                        rule: "content.player-holds-alert",
+                        message: "a player block cannot contain an alert",
+                    });
+                for (const heading of scanHeadingAttributes(body).headings)
+                    if (heading.classes.includes(WITHHELD_CLASS))
+                        errors.push({
+                            line: block.start + heading.line + 1,
+                            column: 1,
+                            rule: "content.player-holds-spoiler",
+                            message: "a player block cannot contain a spoiler heading",
+                        });
+                for (const span of scanSpans(body).spans)
+                    if (
+                        span.attrs.some(
+                            ([key, value]) =>
+                                key === "class" &&
+                                value.split(/\s+/).some((name) => spoilerClass(name) === SPOILER),
+                        )
+                    )
+                        warnings.push({
+                            line: block.start + span.line + 1,
+                            column: span.column,
+                            severity: "warning",
+                            rule: "content.player-inline-spoiler",
+                            message: "a player block contains an inline spoiler",
+                        });
+            }
             if (!block.body)
                 errors.push({
                     line: block.start + 1,
@@ -204,6 +242,34 @@ export function scanBlocks(source) {
             ...refusedAttributeFindings(parsed.values),
         ];
         for (const problem of problems) errors.push({ ...at, ...problem });
+        const role =
+            parsed.classes.includes("handout") ? "handout"
+            : parsed.classes.includes("readaloud") ? "readaloud"
+            : undefined;
+        const spoiler =
+            name === "spoiler" || parsed.classes.some((c) => spoilerClass(c) === "spoiler");
+        const parentPlayer = stack.some((parent) => parent.role);
+        const parentSpoiler =
+            stack.some((parent) => parent.spoiler) ||
+            withheld.some((section) => section.start < i && i < section.end);
+        const finding = (rule, message) => errors.push({ ...at, rule, message });
+        if (parsed.classes.includes("handout") && parsed.classes.includes("readaloud"))
+            warnings.push({
+                ...at,
+                severity: "warning",
+                rule: "content.player-roles-both",
+                message: "a player block has both roles",
+            });
+        if (role === "handout" && !parsed.id)
+            finding("content.handout-needs-id", "a handout needs an #id");
+        if (role === "handout" && !parsed.values.title?.trim())
+            finding("content.handout-needs-title", "a handout needs a title");
+        if (role && parentPlayer)
+            finding("content.player-nested", "a player block cannot contain another player block");
+        if (spoiler && (parentPlayer || role))
+            finding("content.player-holds-spoiler", "a player block cannot contain a spoiler");
+        if (role === "handout" && parentSpoiler)
+            finding("content.handout-in-spoiler", "a handout cannot be inside a spoiler");
         const attributes = { ...parsed.values };
         let title = BLOCK_NAMES[name] ?? "";
         if (Object.hasOwn(attributes, "title")) {
@@ -213,6 +279,8 @@ export function scanBlocks(source) {
         stack.push(
             Object.assign(node, {
                 title,
+                role,
+                spoiler,
                 id: parsed.id,
                 classes: parsed.classes,
                 attributes,
@@ -257,6 +325,7 @@ export function scanBlocks(source) {
                 column: lines[node.start].indexOf(":::") + 1,
             })),
         errors: [...errors, ...scanVerse(source).errors, ...scanScrolls(source).errors],
+        warnings,
     };
     return result;
 }
@@ -337,6 +406,24 @@ export function renderBlocks(source, target, { renderInline, verses } = {}) {
             BLOCK_CONTAINERS.includes(block.name) ?
                 renderBlocks(block.body, target, { renderInline, verses }).markdown
             :   block.body;
+        if (block.name === "div" && block.role) {
+            const title =
+                block.title ?
+                    (renderInline ?? titleParser.renderInline.bind(titleParser))(block.title)
+                :   "";
+            output.push(
+                "",
+                `<aside ${attributes}>`,
+                ...(title ? [`<strong>${title}</strong>`] : []),
+                "",
+                held,
+                "",
+                "</aside>",
+                "",
+            );
+            cursor = block.end + 1;
+            continue;
+        }
         if (block.name === "div") {
             const title =
                 block.title ?

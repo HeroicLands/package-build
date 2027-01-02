@@ -72,6 +72,7 @@ export const ADVENTURE_RULES = ownedBy(
             code: "adventure.v24",
             description: "The note uses only the scenario keys the format reads.",
         },
+        { code: "adventure.v26", description: "Player text uses a player block." },
         {
             code: "adventure.v25",
             description:

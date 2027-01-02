@@ -1086,6 +1086,13 @@ a.tag:hover {
   font-style: italic;
 }
 
+.single-content :is(.readaloud, .handout) {
+  border-inline-start: 0.25rem solid var(--gold-dim);
+  background: var(--bg-card);
+  margin-block: 1rem;
+  padding: 0.75rem 1.25rem;
+}
+
 /* ---- Named blocks (info, warn, spoiler) ----
 
    A note's `:::info`, `:::warn` and `:::spoiler` blocks reach the page as a

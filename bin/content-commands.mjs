@@ -38,6 +38,11 @@ import { isErrorFinding, referenceSeverity } from "../engine/reference-warnings.
 import { buildInfo, listInfoAssets } from "../engine/info-build.mjs";
 import { checkCommandDocumentation } from "../engine/command-documentation-check.mjs";
 import { settlementCommand } from "./settlement-command.mjs";
+import {
+    applyHandoutFolds,
+    migratePlayerBlocksFiles,
+    planHandoutFolds,
+} from "../engine/player-blocks-migrate.mjs";
 import { migrateAttributeFiles } from "../engine/attribute-migrate.mjs";
 import { migrateSpoilerFiles, migrateSpoilerSource } from "../engine/spoiler-migrate.mjs";
 import crypto from "node:crypto";
@@ -1993,8 +1998,9 @@ function contentMigrateCommand() {
         builder: (yargs) =>
             yargs
                 .command(contentMigrateSpoilerCommand())
+                .command(contentMigratePlayerBlocksCommand())
                 .command(contentMigrateAttributesCommand())
-                .demandCommand(1, "Choose content migrate spoiler or content migrate attributes."),
+                .demandCommand(1, "Choose content migrate spoiler, player-blocks or attributes."),
         handler: () => {},
     };
 }
@@ -2028,6 +2034,104 @@ function contentMigrateAttributesCommand() {
                 );
             } catch (err) {
                 reportFailure(err);
+                process.exitCode = 1;
+            }
+        },
+    };
+}
+
+/** Rewrite explicitly cued player blockquotes. */
+function contentMigratePlayerBlocksCommand() {
+    return {
+        command: "player-blocks [paths..]",
+        describe: "Rewrite player text and list passages for review",
+        builder: (yargs) =>
+            yargs
+                .positional("paths", {
+                    type: "string",
+                    describe: "Files or directories; defaults to the content tree",
+                })
+                .option("check", {
+                    type: "boolean",
+                    default: false,
+                    describe: "Prove the rewrite without writing files",
+                })
+                .option("review-list", {
+                    type: "string",
+                    describe:
+                        "Write review items as JSON; defaults to standard output; --check prints instead",
+                })
+                .option("include-uncued", {
+                    type: "boolean",
+                    default: false,
+                    describe: "Convert eligible uncued quotations and list them for review",
+                })
+                .option("fold-handouts", {
+                    type: "boolean",
+                    default: false,
+                    describe:
+                        "Fold provably single-owner handouts across the complete content tree",
+                }),
+        handler: (argv) => {
+            try {
+                if (argv.foldHandouts) {
+                    if (argv.paths?.length)
+                        throw new Error(
+                            "handout folding requires the complete configured content tree; omit paths",
+                        );
+                    const root = path.resolve(loadPackConfig().paths.content);
+                    if (argv.reviewList) {
+                        const output = path.resolve(argv.reviewList);
+                        const resolved =
+                            fs.existsSync(output) ?
+                                fs.realpathSync(output)
+                            :   path.join(
+                                    fs.realpathSync(path.dirname(output)),
+                                    path.basename(output),
+                                );
+                        const relative = path.relative(fs.realpathSync(root), resolved);
+                        if (
+                            relative === "" ||
+                            (!relative.startsWith(`..${path.sep}`) &&
+                                relative !== ".." &&
+                                !path.isAbsolute(relative))
+                        )
+                            throw new Error("review list must be outside the content tree");
+                    }
+                    if (argv.reviewList)
+                        migratePlayerBlocksFiles([root], {
+                            check: true,
+                            reviewList: argv.reviewList,
+                        });
+                    const result = planHandoutFolds(root);
+                    if (!argv.check) applyHandoutFolds(result.plans);
+                    const review = JSON.stringify(result.review, null, 2) + "\n";
+                    if (argv.reviewList && !argv.check)
+                        fs.writeFileSync(path.resolve(argv.reviewList), review);
+                    else if (result.review.length) process.stdout.write(review);
+                    log.info(
+                        `${argv.check ? "Would fold" : "Folded"} ${result.plans.reduce((count, plan) => count + plan.handouts.length, 0)} handout(s).`,
+                    );
+                    return;
+                }
+                const paths =
+                    argv.paths?.length ?
+                        argv.paths.map((entry) => path.resolve(entry))
+                    :   [loadPackConfig().paths.content];
+                const result = migratePlayerBlocksFiles(paths, {
+                    check: argv.check,
+                    reviewList: argv.reviewList,
+                    includeUncued: argv.includeUncued,
+                });
+                const review = JSON.stringify(result.review, null, 2) + "\n";
+                if (argv.reviewList && !argv.check)
+                    fs.writeFileSync(path.resolve(argv.reviewList), review);
+                else if (result.review.length) process.stdout.write(review);
+                log.info(
+                    `${argv.check ? "Would rewrite" : "Rewrote"} ${result.changed.length} of ${result.files} file(s).`,
+                );
+            } catch (error) {
+                reportFailure(error);
                 process.exitCode = 1;
             }
         },

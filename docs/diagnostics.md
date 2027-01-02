@@ -583,6 +583,7 @@ over one would teach people to stop reading the report.
 | `package-build yaml [paths..]`                       | a YAML finding                                                                                                                                                    | any YAML finding is `error`-severity                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `package-build lang coverage`                        | a missing reference as an `error`; an unreferenced key as a `warning`                                                                                             | a referenced key is missing, the source globs match nothing, or any other thrown error; an unreferenced key never fails the run                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `package-build docs item-fields`                     | under `--check`, an `error` located at the generated page when it is out of date                                                                                  | `--check` is given with no destination, `--check` finds the page differs from what is committed, or any other thrown error                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `package-build content migrate player-blocks`        | a review list for passages or handouts that need a decision                                                                                                       | arguments, package configuration or a file operation fails                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 A `markdown` finding begins with the markdownlint rule and name, such as
 `MD013/line-length`; a `prose lint` finding begins with the retext source and
@@ -737,3 +738,16 @@ marks outside the Rómandon rules. It checks the name forms and demonyms of
 cultures, peoples, polities, regions, settlements, and beings with an in-world
 language. English aliases are excluded. A full title is checked only when it
 equals a declared language form. Correct the form using the spelling guide.
+
+### Player blocks
+
+A handout needs an id and a title. Missing values produce `content.handout-needs-id` or `content.handout-needs-title` errors.
+A repeated handout anchor produces one located `content.handout-anchor-duplicate` warning.
+The colliding handouts remain inline on the site and in Foundry; unique handouts still receive their own pages.
+Give each target a unique id to publish the colliding handouts separately. Other duplicate markup anchors remain errors.
+
+Player blocks cannot hold alerts, another player block, or a spoiler block or heading.
+These are `content.player-holds-alert`, `content.player-nested` and `content.player-holds-spoiler` errors.
+A handout inside a spoiler produces `content.handout-in-spoiler` and is not extracted.
+A read-aloud block may sit inside a spoiler. Both role classes on one block produce the `content.player-roles-both` warning.
+An inline spoiler produces the `content.player-inline-spoiler` warning.

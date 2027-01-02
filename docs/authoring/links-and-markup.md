@@ -405,6 +405,49 @@ Attributes follow the marker and apply to the alert:
 
 Use `#id`, `.class` and named attributes in the shared braced grammar. The marker determines the default label, icon and color. An authored `title` replaces the default **Note**, **Tip**, **Important** or **Warning** heading while preserving the alert type’s icon and color. Event-handler attributes, malformed attributes, a marker that is not one of `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]` or `[!WARNING]` in capitals (including `[!]`), and empty alert bodies are errors. Ordinary blockquotes and alert examples inside literal code remain unchanged. A leading caption can describe an alert as a quote block, normally with the `prose` type or an explicit `example` type.
 
+### Player blocks
+
+Use `.readaloud` for text the GM reads or paraphrases. Use `.handout` for text the GM shows to players.
+Both render as an HTML `<aside>` with a shaded box and a left rule.
+
+```markdown
+::: {.readaloud title="At the gate"}
+The gate stands open.
+:::
+
+::: {.handout #letter title="The captain’s letter"}
+Bring the sealed chest to the gate.
+:::
+```
+
+A handout requires a unique `#id` and a `title`. A read-aloud block may omit both.
+`lang` names the language; `enc` or `font` selects its script face, as on other divs.
+A block with both role classes is treated as a handout and receives `content.player-roles-both`, a warning.
+
+In an adventure, a handout becomes its own Foundry journal page and site page.
+For `scenario-gate` and `#letter`, the site address is `/<package>/scenario-gate/letter/`.
+A scene reward can name the block with `ref: "#letter"`; a body link can use `[[#letter|The letter]]`.
+Foundry replaces the block in the adventure with a link to its handout page.
+The site preserves the inline block and adds a link to its separate page.
+Editor previews and books show the handout inline, including its title.
+
+A GM adventure with a handout has Limited entry ownership in Foundry, so players see the adventure title in the journal sidebar.
+Its GM pages retain None ownership; each handout page has Observer ownership.
+An adventure without extracted handouts keeps its existing ownership.
+A handout shared by several adventures may remain a separate `lore` note with `subType: handout` and the `printable` tag.
+
+`content.handout-needs-id` and `content.handout-needs-title` are errors.
+A repeated handout anchor receives one located `content.handout-anchor-duplicate` warning, and the colliding handouts stay inline.
+Give each target a unique id to publish those handouts separately.
+Ordinary anchor collisions remain errors.
+
+Player blocks cannot contain alerts, another player block, or a spoiler block or heading.
+These produce `content.player-holds-alert`, `content.player-nested` or `content.player-holds-spoiler` errors.
+A read-aloud may sit inside a spoiler, but a handout there produces `content.handout-in-spoiler` and is not extracted.
+An inline spoiler inside a player block receives the `content.player-inline-spoiler` warning.
+Plain blockquotes remain readable as player text in adventures and receive an informational `adventure.v26` finding.
+Write new player text with an explicit role; use a plain blockquote for a quotation.
+
 ### Spoiler blocks {#secret-blocks}
 
 `:::spoiler` sets GM material apart. Its optional attributes accept an identifier, classes and named attributes. `title` supplies its heading; without a title the heading is **Spoiler**:

@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { blockTokens } from "./markdown-blocks.mjs";
+import { scanAlerts } from "./content-alerts.mjs";
+import { scanBlocks } from "./content-blocks.mjs";
 import { isAddressTuple, parseAddress, readRef, renderAddress, splitAnchor } from "./address.mjs";
 import { positionOfFrontmatterPath, positionOfLiteral } from "./diagnostics.mjs";
 import { NOTE_TOP_LEVEL_KEYS, NOTE_VOCABULARY, isGmNote } from "./note-vocabulary.mjs";
@@ -153,6 +156,35 @@ export function lintAdventure(
             message,
         });
     };
+    const alertStarts = new Set(scanAlerts(text).blocks.map((block) => block.start));
+    const playerRanges = scanBlocks(text).blocks.filter((block) => block.role);
+    let quoteDepth = 0;
+    for (const token of blockTokens(text)) {
+        if (token.type === "blockquote_close") {
+            quoteDepth--;
+            continue;
+        }
+        if (token.type !== "blockquote_open" || !token.map) continue;
+        quoteDepth++;
+        const start = token.map[0];
+        if (
+            quoteDepth !== 1 ||
+            alertStarts.has(start) ||
+            playerRanges.some((block) => start > block.start && start < block.end)
+        )
+            continue;
+        const bodyOffset = raw.indexOf(text);
+        const bodyLine = bodyOffset < 0 ? 1 : raw.slice(0, bodyOffset).split("\n").length;
+        findings.push({
+            file,
+            line: bodyLine + start,
+            column: 1,
+            severity: "info",
+            rule: "adventure.v26",
+            message:
+                "a plain blockquote may be player text; mark player text with a readaloud or handout block",
+        });
+    }
     const at = (...path) => ["data", ...path];
     for (const key of Object.keys(fm))
         if (!topLevelKeys.includes(key)) warn("01", `unknown top-level key '${key}'`, [key]);

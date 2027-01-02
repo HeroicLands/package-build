@@ -56,9 +56,11 @@ An objective needs a `name` or a `ref`. Whether an objective is achieved is the 
 
 **Adventure kind and rewards.** A campaign adventure belongs to a campaign and may reward clues, standing, debts or access that move the campaign along. A one-shot stands independently, has few prerequisites and can be played at any time or in any order. Its payoff is visible and durable: money, items, magic or power the party can take away. A campaign adventure lists its campaign in `data.parents`, and the campaign lists its adventures in its body. A one-shot leaves `data.parents` empty and may name related campaigns in its prose.
 
-**What players see.** Players see objectives according to their visibility, and the notes that rewards point at. Everything else in the adventure is GM-facing, and the GM decides what to reveal. A reward that players should read names a handout or item note in its `ref`, or the GM tells them.
+**What players see.** Players see objectives according to their visibility. The GM reads `.readaloud` text or shows a `.handout` when play reaches it. A handout block has its own player page on the site and in Foundry. A reward can name its `#id`, a separate handout note or an item note. Other adventure text stays GM-facing. A Foundry adventure with an extracted handout has Limited entry ownership, which shows players the adventure's title. Its GM pages retain None ownership; its handout pages have Observer ownership.
 
-**Visibility.** The visibility tiers are spoiler tiers: they mark what a reader who wants to be surprised should skip, and restrict no one, since anyone may read an adventure file and anyone may be the GM. Everything in an adventure file is a spoiler for players, with one exception. Text in a plain blockquote (a line starting with `>`) is player-facing. The GM may read or paraphrase it when the moment arrives. An alert, a blockquote that opens with a marker such as `> [!TIP]`, is a note to the GM and is not player-facing. The `gm` tag on the note is what marks it as a spoiler note on the site and in the book, so the note needs no secret sections.
+**Player blocks.** Write read-aloud text in `::: {.readaloud}`. Write a handout in `::: {.handout #letter title="Letter"}` with its own id and title. Either block may state `lang`, `enc` and `font` using the usual script rules. A read-aloud block may have a title.
+
+**Visibility.** The visibility tiers are spoiler tiers: they mark what a reader who wants to be surprised should skip, and restrict no one, since anyone may read an adventure file and anyone may be the GM. Everything in an adventure file is a spoiler for players, with one exception. Text in a `.readaloud` or `.handout` fence is player-facing. Plain blockquotes remain supported as player-facing text; use explicit player blocks for new text. The GM may read or paraphrase it when the moment arrives. An alert, a blockquote that opens with a marker such as `> [!TIP]`, is a note to the GM and is not player-facing. The `gm` tag on the note is what marks it as a spoiler note on the site and in the book, so the note needs no secret sections.
 
 **Structure and words.** Front matter holds the structure: IDs, kinds, links, counts and minutes. The body holds the words. Tools read the structure from front matter only, so anything that must be searched, checked or turned into structured data has a front-matter field. Where a fact appears in both, front matter is authoritative.
 
@@ -374,9 +376,11 @@ Absent until the adventure is first run at a table. It records each run: the dat
 
 ### See Also
 
-The last section. It links the notes the adventure draws on: its places, its people's being notes, its factions and its handouts. A handout the party gains is a reward naming the handout note, on the scene that gives it.
+The last section. It links the notes the adventure draws on: its places, its people's being notes, its factions and its handouts. A handout the party gains is a reward naming its block anchor or its note, on the scene that gives it.
 
-**Handouts.** A handout is a note of its own: a `lore` note with `subType: handout`, tagged `printable`, in the handouts pack folder. Store it beside the adventure. The adventure names it as a reward whose `ref` is the handout note, on the scene or objective that gives it, as `{ref: lore-wardens-letter, text: The letter the warden carries}`. The body may also link the handout with a wikilink where the GM hands it over. The players read the handout note; the reward's `text` stays GM-facing. `data.lore` is deprecated, and a handout is never listed there.
+**Handouts.** An adventure may hold a handout in `::: {.handout #letter title="Letter"}`. Give the block a unique id and title. Name it as a reward on the scene or objective that gives it: `{ref: "#letter", text: The letter the warden carries}`. The body may link it with `[[#letter|Letter]]`. The site and Foundry publish a separate handout page; previews and books show the block inline. See [Player blocks](../authoring/links-and-markup.md#player-blocks) for script attributes, ownership and diagnostics.
+
+A shared handout may remain a separate `lore` note with `subType: handout`, tagged `printable`, in the handouts pack folder. A reward names that note with a reference such as `lore-wardens-letter`. Players read the handout; the reward's `text` stays GM-facing. `data.lore` is deprecated, and a handout is never listed there.
 
 ## Generated views
 
@@ -414,7 +418,7 @@ The **Needs.** line names the scenes that give what a prerequisite names. For a 
 
 A `ref` naming a note that the output publishes prints as a link with the note's name. Any other `ref` prints as the entry's words. A `#id` prints as the id and the words of the entry it names. The id is a link when the body carries the matching anchor outside a secret section: a card heading written as `### R1 · The truth {#R1}`, or a span such as `[the seal]{#seal}`. Otherwise the id prints as text, since an id in the front matter puts no anchor in the page.
 
-Every view is for the GM, except **Player objectives**. That list shows each objective whose `visibility` holds `player`, with its `name` and `notes`. An objective without a `name` shows the note its `ref` names. A player objective that names a spoiler objective by `#id` is left out of the list, its `notes` included. The list never shows `gmnotes`. When the body has no Player objectives heading, the list opens a page of its own in the Foundry journal, which the GM can show to the players. A handout is its own note, which the players read.
+Every view is for the GM, except **Player objectives**. That list shows each objective whose `visibility` holds `player`, with its `name` and `notes`. An objective without a `name` shows the note its `ref` names. A player objective that names a spoiler objective by `#id` is left out of the list, its `notes` included. The list never shows `gmnotes`. When the body has no Player objectives heading, the list opens a page of its own in the Foundry journal, which the GM can show to the players. Players read a handout block on its extracted page, or a separate handout note.
 
 An adventure tagged `gm` is a spoiler note: the website publishes it behind a spoiler banner, its Foundry documents default to GM-only ownership, the main book omits it and the GM companion prints it. It gets every view. An adventure without the tag is published to players: on the website, in the Foundry journal and in the book. Such an adventure gets only the Player objectives list, so no GM view reaches a player by default. Tag an adventure `gm` to give it the GM views.
 
@@ -781,6 +785,8 @@ The report's rules are decided from front matter alone, except V15, V17 and V22.
 
 For each adventure, the report also prints its session budget and how many entries each list holds. It prints which keys the adventure fills so far, each scene's objectives, each scene's "from cast" figure beside its `combatants`, and each prerequisite naming `#id` with the scenes that give it. That last table is a hint for the GM, such as "S4 needs `#R1`, given in S1, S2 and S3". None of these is a grade.
 
+Plain blockquotes in adventures receive an informational `adventure.v26` finding. The finding identifies text without an explicit player role and does not fail a build.
+
 ### Review rules
 
 These need a reader's judgement. A reviewer checks them against the body and reports each finding by rule number, with the ID of the scene, clue or card concerned. Like the automatic rules, they are advice. Each applies to a section the adventure has, and none asks that a section be written.
@@ -806,7 +812,7 @@ These need a reader's judgement. A reviewer checks them against the body and rep
 | R17  | Every cast card has Looks, Manner, Wants and Knows, and its subject appears in a scene. There are at most seven for each session                                                                                                             |
 | R18  | Nothing tells the heroes what to choose, feel or say                                                                                                                                                                                         |
 | R19  | Rules numbers (difficulty levels, modifiers and stat values) appear only in the rules appendix. Counts of people, days and distances are fiction                                                                                             |
-| R20  | Only player-facing text is in plain blockquotes, alerts speak only to the GM, and no plain blockquote gives away a secret                                                                                                                    |
+| R20  | Player text is in `.readaloud` or `.handout` blocks, alerts speak only to the GM, and no player block gives away a spoiler                                                                                                                   |
 | R21  | An adventure longer than one session names a break point for every session but the last, and every session settles something                                                                                                                 |
 | R22  | The body agrees with the front matter                                                                                                                                                                                                        |
 | R23  | The note names a campaign adventure or one-shot. A one-shot can be played in any order, has few prerequisites and a visible, durable reward, and names related campaigns outside `data.parents`. A campaign lists its adventures in its body |

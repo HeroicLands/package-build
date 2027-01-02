@@ -522,6 +522,7 @@ export function renderSitePage(
             column: error.column,
             message: error.message,
             ...(error.rule ? { rule: error.rule } : {}),
+            ...(error.severity ? { severity: error.severity } : {}),
             ...(error.address ? { address: error.address } : {}),
         });
     for (const error of scanHeadingAttributes(page.body, page.bodyLine ?? 1).errors)

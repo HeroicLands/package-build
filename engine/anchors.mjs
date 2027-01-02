@@ -63,7 +63,7 @@ export const ANCHOR_KINDS = Object.freeze(["prose", "event", "entry"]);
  *   {@link module:engine/content-figures.scanFigures}.
  * @param {import("./content-session.mjs").ContentSyntax} [syntax] - Exact-text scanner projections.
  * @returns {Array<{slug: string, name: string, level: number, line: number,
- *   kind: string, spoiler?: boolean, secret?: boolean}>} In document order.
+ *   kind: string, spoiler?: boolean, secret?: boolean, playerRole?: string}>} In document order.
  */
 export function collectAnchors(body, bodyLine = 1, resolveRole, syntax) {
     const anchors = [];
@@ -101,6 +101,7 @@ export function collectAnchors(body, bodyLine = 1, resolveRole, syntax) {
                     level: 0,
                     line: firstLine + block.start,
                     kind: "prose",
+                    ...(block.role ? { playerRole: block.role } : {}),
                 });
             blockAnchors(
                 sourceLines.slice(block.start + 1, block.end).join("\n"),
@@ -190,7 +191,7 @@ export function collectAnchors(body, bodyLine = 1, resolveRole, syntax) {
  * Heading and caption collisions are diagnosed by their existing scanners.
  * @param {string} body - Authored Markdown.
  * @param {import("./content-session.mjs").ContentSyntax} [syntax] - Exact-text scanner projections.
- * @returns {Array<{line: number, column: number, rule: string, message: string}>} Located collisions.
+ * @returns {Array<{line: number, column: number, rule: string, message: string, severity?: string}>} Located collisions.
  */
 export function markupAnchorFindings(body, syntax) {
     const groups = new Map();
@@ -202,7 +203,17 @@ export function markupAnchorFindings(body, syntax) {
     const errors = [];
     for (const [slug, anchors] of groups) {
         if (anchors.length < 2 || !anchors.some((anchor) => anchor.level === 0)) continue;
-        for (const anchor of anchors.slice(1))
+        if (anchors.some((anchor) => anchor.playerRole === "handout")) {
+            errors.push({
+                line: anchors[1].line,
+                column: 1,
+                rule: "content.handout-anchor-duplicate",
+                severity: "warning",
+                message: `handout anchor "${slug}" is shared; give each target a unique id to publish the handout separately`,
+            });
+        }
+        const ordinary = anchors.filter((anchor) => anchor.playerRole !== "handout");
+        for (const anchor of ordinary.slice(1))
             errors.push({
                 line: anchor.line,
                 column: 1,

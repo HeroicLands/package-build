@@ -45,6 +45,7 @@
  */
 
 import { isErrorFinding } from "./reference-warnings.mjs";
+import { extractableHandouts, hasAdventureHandouts } from "./player-handouts.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -678,7 +679,7 @@ export function renderPages(pages, options) {
             pass,
             decorate,
             linkable,
-            sqlTables,
+            sqlTables: page.handoutChild ? undefined : sqlTables,
             config,
             artIndex,
             figuresByAddress,
@@ -727,6 +728,55 @@ export function renderPages(pages, options) {
         );
     }
 
+    // A handout is its own player page and carries only its authored block.
+    for (const parent of pages) {
+        if (parent.fm.type !== "scenario" || parent.fm.subType !== "adventure") continue;
+        const lines = parent.body.split("\n");
+        const handouts = extractableHandouts(parent.body);
+        const parentOutput = rendered.find((entry) => entry.page === parent);
+        for (const block of handouts) {
+            const url = `${parent.url}${block.id}/`;
+            if (entries.has(url)) continue;
+            const child = {
+                ...parent,
+                handoutChild: true,
+                fm: {
+                    type: "lore",
+                    subType: "handout",
+                    shortcode: block.id,
+                    name: { full: block.title },
+                },
+                name: block.title,
+                slug: `${parent.slug}/${block.id}`,
+                url,
+                body: lines.slice(block.start, block.end + 1).join("\n"),
+                bodyLine: (parent.bodyLine ?? 1) + block.start,
+            };
+            const result = renderOne(child, exceptionTracker, options.eventWarnings);
+            tableErrors.push(...result.tableErrors);
+            expressionErrors.push(...result.expressionErrors);
+            secretErrors.push(...result.secretErrors);
+            captionErrors.push(...result.captionErrors);
+            headingErrors.push(...result.headingErrors);
+            footnoteErrors.push(...result.footnoteErrors);
+            wikiErrors.push(...result.wikiErrors);
+            imageErrors.push(...result.imageErrors);
+            embedErrors.push(...result.embedErrors);
+            rendered.push({
+                page: child,
+                markdown: result.markdown,
+                figures: result.figures,
+                data: result.data,
+                publicFrontmatter: result.publicFrontmatter,
+            });
+            entries.set(url, { title: child.name, url, type: "lore", subType: "handout" });
+            edges.push([parent.url, url]);
+            listedBySections.set(url, new Set());
+            if (parentOutput && !parentOutput.markdown.includes(url))
+                parentOutput.markdown += `\n\n[Handout: ${block.title}](${url})\n`;
+        }
+    }
+
     // A note's front matter names notes too. Each Address its published front
     // matter declares is an edge, so a reference the page withholds adds
     // none. A generated section that already lists the pair keeps it off that
@@ -762,7 +812,7 @@ export function renderPages(pages, options) {
     }
 
     return {
-        written: pages.length,
+        written: rendered.length,
         byKind,
         tableErrors,
         expressionErrors,
@@ -1081,11 +1131,13 @@ export function buildSite({
                     only: file,
                 }).pages[0];
                 // A note with a new address, name or type, or a new
-                // note, changes what other pages resolve to, which
-                // only a whole build answers.
+                // note, changes what other pages resolve to. Adventure handouts
+                // add child pages, so changes to those notes also need a whole build.
                 if (
                     !before ||
                     !after ||
+                    hasAdventureHandouts(before) ||
+                    hasAdventureHandouts(after) ||
                     before.fm.subType === "site" ||
                     after.fm.subType === "site" ||
                     before.fm.data?.sites !== undefined ||

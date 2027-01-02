@@ -635,11 +635,16 @@ export function markdownToTypst(markdown, opts = {}) {
                         insideAdmonition: false,
                     });
                     const anchor = block.id ? ` <${sectionLabel(anchorPrefix, block.id)}>` : "";
+                    const styled = scriptWrapped(content, block.classes, block.attributes);
                     const title =
-                        block.title ? `#strong[${inlineMarkup(block.title, ctx)}]\n\n` : "";
-                    output.push(
-                        `\n#block(width: 100%)[${title}${scriptWrapped(content, block.classes, block.attributes)}]${anchor}\n`,
-                    );
+                        block.title ?
+                            `#text(weight: "bold")[${inlineMarkup(block.title, ctx)}]\n\n`
+                        :   "";
+                    if (block.role) {
+                        output.push(
+                            `\n#block(width: 100%, fill: rgb("f3f4f6"), stroke: (left: 2pt + rgb("6b7280")), inset: 8pt, above: 0.7em, below: 0.7em)[${title}${styled}]${anchor}\n`,
+                        );
+                    } else output.push(`\n#block(width: 100%)[${title}${styled}]${anchor}\n`);
                     cursor = block.end + 1;
                     continue;
                 }
