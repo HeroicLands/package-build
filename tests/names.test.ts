@@ -800,6 +800,33 @@ const at = (raw: string, literal: string) => {
 };
 
 describe("ref on a name span", () => {
+    it("resolves addr with or without data-type and checks the destination subtype", () => {
+        const check = createNameRefChecker({ catalog: createNameCatalog(fixture()) });
+        const typed = '[Vale]{.name addr=arden data-type="place"}';
+        expect(nameRefFindings(refSpans(typed))).toEqual([]);
+        expect(analyzeNameSpans(refSpans(typed)).names[0].ref).toBe("place-arden");
+        expect(check({ file: "A.md", raw: typed })).toEqual([]);
+        expect(check({ file: "A.md", raw: "[Vale]{.name addr=place-arden}" })).toEqual([]);
+        expect(
+            nameRefFindings(refSpans('[Vale]{.name addr=place-arden data-type="place"}'))[0]
+                .severity,
+        ).toBe("error");
+        expect(nameRefFindings(refSpans("[Vale]{.name addr=arden}"))[0].severity).toBe("error");
+        expect(
+            check({ file: "A.md", raw: '[Vale]{.name addr=arden data-type="place/settlement"}' })[0]
+                .severity,
+        ).toBe("error");
+        expect(check({ file: "A.md", raw: "[Ghost]{.name addr=place-ghost}" })[0].severity).toBe(
+            "warning",
+        );
+        expect(check({ file: "A.md", raw: "[Vale]{.name ref=place-arden}" })[0].rule).toBe(
+            "name.ref-deprecated",
+        );
+        expect(
+            parseWikilink("place-arden|Vale", "[[place-arden|Vale]]{addr=place-arden}").attributes
+                ?.problems,
+        ).toHaveLength(1);
+    });
     it("records the ref as written, an address or a page-local key, and null when absent", () => {
         const raw = [
             "[Tom Rodriguez]{.name ref=being-tomr}",
@@ -842,7 +869,7 @@ describe("ref on a name span", () => {
                 file: "Jane.md",
                 raw: '[Jane Doe]{.name ref="#jane"} then [Jane]{.name ref=#jane}',
             }),
-        ).toEqual([]);
+        ).toHaveLength(2);
         expect(nameRefFindings(refSpans("[Jane]{.name ref=#jane}"))).toEqual([]);
     });
 
@@ -864,7 +891,9 @@ describe("ref on a name span", () => {
             "pub-sohl-skill-craft",
             "pub-note-skill-craft",
         ])
-            expect(check({ file: "A.md", raw: `[Anything]{.name ref=${ref}}` }), ref).toEqual([]);
+            expect(check({ file: "A.md", raw: `[Anything]{.name ref=${ref}}` }), ref).toMatchObject(
+                [{ severity: "warning", rule: "name.ref-deprecated" }],
+            );
     });
 
     it("warns for an address that matches nothing at the attribute's value", () => {
@@ -873,14 +902,15 @@ describe("ref on a name span", () => {
         const raw =
             "Intro.\n\n[Tom]{.name ref=being-tomr} and [Ghost]{.name ref=pub-sohl-skill-ghost}";
         const found = check({ file: "A.md", raw });
-        expect(found).toHaveLength(2);
-        expect(found[0]).toMatchObject({
+        const unresolved = found.filter((finding) => finding.rule === "name.ref-unresolved");
+        expect(unresolved).toHaveLength(2);
+        expect(unresolved[0]).toMatchObject({
             file: "A.md",
             severity: "warning",
             ...at(raw, "being-tomr"),
         });
-        expect(found[0].message).toContain('"being-tomr"');
-        expect(found[1]).toMatchObject(at(raw, "pub-sohl-skill-ghost"));
+        expect(unresolved[0].message).toContain('"being-tomr"');
+        expect(unresolved[1]).toMatchObject(at(raw, "pub-sohl-skill-ghost"));
     });
 
     it("warns for a declared type with no notes and rejects an unknown type", () => {
@@ -890,25 +920,25 @@ describe("ref on a name span", () => {
         source.index.types.delete("place");
         expect(source.index.types.has("place")).toBe(false);
         const check = createNameRefChecker({ catalog: createNameCatalog(source) });
-        expect(check({ file: "A.md", raw: "[Haven]{.name ref=place-unwritten}" })).toMatchObject([
+        expect(check({ file: "A.md", raw: "[Haven]{.name addr=place-unwritten}" })).toMatchObject([
             { severity: "warning", rule: "name.ref-unresolved" },
         ]);
-        expect(check({ file: "A.md", raw: "[Haven]{.name ref=notatype-unwritten}" })).toMatchObject(
+        expect(check({ file: "A.md", raw: "[Haven]{.name addr=notatype-unwritten}" })).toMatchObject(
             [{ severity: "error", rule: "name.ref-invalid" }],
         );
     });
 
     it("keeps a malformed address as an error", () => {
         const check = createNameRefChecker({ catalog: createNameCatalog(fixture()) });
-        expect(check({ file: "A.md", raw: "[Ghost]{.name ref=place-BAD}" })).toMatchObject([
+        expect(check({ file: "A.md", raw: "[Ghost]{.name addr=place-BAD}" })).toMatchObject([
             { severity: "error", rule: "name.ref-invalid" },
         ]);
     });
 
-    it("refuses ref beside data-type at data-type", () => {
+    it("refuses a qualified address beside data-type", () => {
         const raw = '[Tom]{.name ref=being-tomr data-type="being"}';
         expect(nameRefFindings(refSpans(raw), { file: "A.md" })).toMatchObject([
-            { file: "A.md", severity: "error", ...at(raw, "data-type") },
+            { file: "A.md", severity: "error", ...at(raw, "being-tomr") },
         ]);
     });
 

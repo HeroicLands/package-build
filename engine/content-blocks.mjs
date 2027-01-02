@@ -144,10 +144,9 @@ export function scanBlocks(source) {
         }
         if (!close && !named && !div) continue;
         // `:::spoiler` is the `spoiler` spelling of `:::secret`, read as it.
-        const name = named?.[1] === SPOILER ? SECRET : (named?.[1] ?? "div"),
-            raw = named?.[2] ?? div?.[1] ?? "";
+        let name = named?.[1] === SPOILER ? SECRET : (named?.[1] ?? "div");
+        const raw = named?.[2] ?? div?.[1] ?? "";
         const at = { line: i + 1, column: line.indexOf(":::") + 1 };
-        const node = { start: i, name, parent: stack.at(-1), closed: false, rejected: false };
         const attributeText = raw.trim();
         const secretAttributes = parseExtensionAttributes(
             attributeText.replace(/^\{/, "").replace(/\}$/, ""),
@@ -157,6 +156,8 @@ export function scanBlocks(source) {
             .flatMap(({ value }) =>
                 value.split(/\s+/).map((part) => spoilerClass(part.replace(/^['"]|['"]$/g, ""))),
             );
+        if (name === "div" && secretAttributes.classes.includes(SECRET)) name = SECRET;
+        const node = { start: i, name, parent: stack.at(-1), closed: false, rejected: false };
         if (
             name === "secret" ||
             secretAttributes.classes.includes("secret") ||
@@ -210,7 +211,7 @@ export function scanBlocks(source) {
         for (const problem of problems) errors.push({ ...at, ...problem });
         const attributes = { ...parsed.values };
         let title = BLOCK_NAMES[name] ?? "";
-        if (name !== "div" && Object.hasOwn(attributes, "title")) {
+        if (Object.hasOwn(attributes, "title")) {
             title = attributes.title;
             delete attributes.title;
         }
@@ -326,7 +327,10 @@ export function renderBlocks(source, target, { renderInline, verses } = {}) {
     let cursor = 0;
     for (const block of renderedBlocks) {
         output.push(...lines.slice(cursor, block.start));
-        const classes = [...(block.name === "div" ? [] : [block.name]), ...block.classes];
+        const classes = [
+            ...(block.name === "div" ? [] : [block.name]),
+            ...block.classes.filter((name) => name !== block.name),
+        ];
         const attributes = attributeText(block, target, classes);
         // A container's body may hold a block of its own, rendered first so
         // its own wrapper is already written when the outer one wraps it in
@@ -337,7 +341,20 @@ export function renderBlocks(source, target, { renderInline, verses } = {}) {
                 renderBlocks(block.body, target, { renderInline, verses }).markdown
             :   block.body;
         if (block.name === "div") {
-            output.push("", `<div ${attributes}>`, "", held, "", "</div>", "");
+            const title =
+                block.title ?
+                    `<header class="block-title">${(renderInline ?? titleParser.renderInline.bind(titleParser))(block.title)}</header>`
+                :   "";
+            output.push(
+                "",
+                `<div ${attributes}>`,
+                ...(title ? [title] : []),
+                "",
+                held,
+                "",
+                "</div>",
+                "",
+            );
             cursor = block.end + 1;
             continue;
         }

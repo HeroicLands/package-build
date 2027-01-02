@@ -3767,6 +3767,9 @@ one of them a status:
 | `engine/asset-references`                 | supported |
 | `engine/asset-shipping`                   | supported |
 | `engine/asset-types`                      | supported |
+| `engine/attribute-findings`               | internal  |
+| `engine/attribute-migrate`                | internal  |
+| `engine/attribute-schema`                 | internal  |
 | `engine/azgaar-map`                       | internal  |
 | `engine/base-compiler`                    | supported |
 | `engine/base-styles`                      | internal  |
@@ -4236,7 +4239,7 @@ their parsed classes for preview presentation.
 presentation. Block and heading secrecy retain their separate scope and
 Foundry permission handling.
 
-`scanFigures` retains `line` (1-based caption line), `bodyStart`/`bodyEnd` (0-based, exclusive-end target range), and `close` (last consumed target line), plus caption attributes, kind, label and number. Unnumbered captions have an empty label and consume no number. `collectAnchors` discovers heading, caption, div, poem and span identifiers; `markupAnchorFindings(body)` reports collisions involving non-page identifiers; Foundry maps non-page anchors to the actual containing page UUID. An unnumbered `ref` requires `form="title"` or `form="full"`.
+`scanFigures` retains `line` (1-based caption line), `bodyStart`/`bodyEnd` (0-based, exclusive-end target range), and `close` (last consumed target line), plus caption attributes, kind, label and number. Unnumbered captions have an empty label and consume no number. `collectAnchors` discovers heading, caption, div, poem and span identifiers; `markupAnchorFindings(body)` reports collisions involving non-page identifiers; Foundry maps non-page anchors to the actual containing page UUID. An unnumbered `ref` requires `show="title"` or `show="full"`. The `form` spelling is also accepted.
 
 `engine/markup-validation.mjs` provides shared syntax validation:
 

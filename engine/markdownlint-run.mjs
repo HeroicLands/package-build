@@ -35,6 +35,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { markupFindings } from "./markup-validation.mjs";
+import { isErrorFinding } from "./reference-warnings.mjs";
 
 import ignore from "ignore";
 import {
@@ -551,7 +552,7 @@ export async function runMarkdownlint(params) {
             const source = fs.readFileSync(file, "utf8");
             sources.set(file, protectLintVerse(source));
             const findings = markupFindings(source, file);
-            if (findings.length) malformed.add(file);
+            if (findings.some(isErrorFinding)) malformed.add(file);
             markup.push(...findings);
         }
         const lintSources = async (selected) => {

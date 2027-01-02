@@ -39,6 +39,7 @@ import { blockTokens } from "./markdown-blocks.mjs";
 import { verseRegions } from "./verse-regions.mjs";
 
 import { parseExtensionAttributes, refusedAttributeFindings } from "./extension-attributes.mjs";
+import { ATTRIBUTE_SCHEMAS } from "./attribute-schema.mjs";
 
 /**
  * The keys a scroll fence's attribute block takes. `lang`, `font` and `map`
@@ -46,12 +47,9 @@ import { parseExtensionAttributes, refusedAttributeFindings } from "./extension-
  * rewrite of a fence set in a face, and reaches the element as written.
  */
 export const SCROLL_KEYS = Object.freeze([
-    "rows",
-    "cols",
-    "lang",
-    "font",
-    "enc",
-    "data-pagefind-ignore",
+    ...ATTRIBUTE_SCHEMAS.scroll,
+    ...ATTRIBUTE_SCHEMAS.universal,
+    ...ATTRIBUTE_SCHEMAS.fence.filter((key) => key === "data-pagefind-ignore"),
 ]);
 
 /** The keys that size a scroll, each a whole number above zero. */
@@ -82,6 +80,7 @@ export const SCROLL_CLASS = "scroll";
  * @property {string} indent - The opening line's indentation.
  * @property {Record<string, string>} attributes - Its `key=value` attributes.
  * @property {string[]} classes - Its classes.
+ * @property {string} [id] - Its authored anchor.
  * @property {number|undefined} rows - Its `rows=`, where it is valid.
  * @property {number|undefined} cols - Its `cols=`, where it is valid.
  * @property {boolean} invalid - Whether its opening has a finding.
@@ -186,6 +185,7 @@ export function scanScrolls(source) {
         const parsed = parseExtensionAttributes(raw ? raw.slice(1, -1) : "");
         scroll.attributes = parsed.values;
         scroll.classes = parsed.classes;
+        scroll.id = parsed.id;
         const problems = [
             ...parsed.problems.map((message, index) => ({
                 message,
@@ -193,8 +193,6 @@ export function scanScrolls(source) {
             })),
             ...refusedAttributeFindings(parsed.values),
         ];
-        if (parsed.id)
-            problems.push({ rule: "content.scroll-id", message: "a scroll fence takes no `#id`" });
         for (const problem of problems) errors.push({ ...at, ...problem });
         if (problems.length) scroll.invalid = true;
         for (const [key, value] of Object.entries(parsed.values)) {
@@ -203,10 +201,10 @@ export function scanScrolls(source) {
                 errors.push({
                     line: i + 1,
                     column: columns.key,
+                    severity: "warning",
                     rule: "content.scroll-attribute-unknown",
                     message: `\`${key}=\` is not a scroll attribute; a scroll takes \`rows=\`, \`cols=\`, \`lang=\`, \`font=\` and \`enc=\``,
                 });
-                scroll.invalid = true;
             } else if (Object.hasOwn(SIZE_KEYS, key)) {
                 if (/^[1-9]\d*$/.test(value)) scroll[key] = Number(value);
                 else {
@@ -298,7 +296,10 @@ export function renderScroll(source) {
         if (block.invalid) continue;
         output.push(...lines.slice(cursor, block.start));
         const attrs = [`class="${escapeHtml([SCROLL_CLASS, ...block.classes].join(" "))}"`];
-        const entries = Object.entries(block.attributes);
+        if (block.id) attrs.push(`id="${escapeHtml(block.id)}"`);
+        const entries = Object.entries(block.attributes).filter(([key]) =>
+            SCROLL_KEYS.includes(key),
+        );
         const ordered = [
             ...entries.filter(([key]) => key === "lang"),
             ...entries.filter(([key]) => key !== "lang"),
@@ -321,6 +322,11 @@ export function renderScroll(source) {
         output.push(
             "",
             `${indent}<div ${attrs.join(" ")}>`,
+            ...(block.attributes.title ?
+                [
+                    `${indent}<header class="block-title">${escapeHtml(block.attributes.title)}</header>`,
+                ]
+            :   []),
             ...scrollParagraphs(lines.slice(block.start + 1, block.end)).map(
                 (paragraph) => `${indent}<p>${paragraphHtml(paragraph)}</p>`,
             ),

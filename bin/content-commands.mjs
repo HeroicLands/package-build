@@ -38,6 +38,7 @@ import { isErrorFinding, referenceSeverity } from "../engine/reference-warnings.
 import { buildInfo, listInfoAssets } from "../engine/info-build.mjs";
 import { checkCommandDocumentation } from "../engine/command-documentation-check.mjs";
 import { settlementCommand } from "./settlement-command.mjs";
+import { migrateAttributeFiles } from "../engine/attribute-migrate.mjs";
 import { migrateSpoilerFiles } from "../engine/spoiler-migrate.mjs";
 import crypto from "node:crypto";
 import fs from "fs";
@@ -1877,6 +1878,7 @@ function formatCommand() {
                     paths: argv.paths,
                     write: argv.write,
                 });
+                const errors = findings.filter(isErrorFinding);
                 if (argv.write) {
                     log.info(
                         written.length ?
@@ -1888,17 +1890,15 @@ function formatCommand() {
                     // a run that leaves files unformatted must not report
                     // success.
                     for (const finding of findings) emitDiagnostic(finding);
-                    if (findings.length) {
-                        log.error(
-                            `${findings.length} of ${checked} file(s) could not be formatted.`,
-                        );
+                    if (errors.length) {
+                        log.error(`${errors.length} of ${checked} file(s) could not be formatted.`);
                         process.exitCode = 1;
                     }
                     return;
                 }
                 for (const finding of findings) emitDiagnostic(finding);
-                if (findings.length) {
-                    log.error(`${findings.length} of ${checked} file(s) are not formatted.`);
+                if (errors.length) {
+                    log.error(`${errors.length} of ${checked} file(s) are not formatted.`);
                     process.exitCode = 1;
                 } else {
                     log.info(`Formatting is clean (${checked} file(s)).`);
@@ -1940,14 +1940,16 @@ function markdownCommand() {
         },
         handler: async (argv) => {
             try {
-                const { findings } = await lintMarkdown(process.cwd(), {
+                const { findings, exitCode } = await lintMarkdown(process.cwd(), {
                     paths: argv.paths,
                     fix: argv.fix,
                 });
                 for (const finding of findings) emitDiagnostic(finding);
-                if (findings.length) {
-                    log.error(`${findings.length} markdown finding(s).`);
-                    process.exitCode = 1;
+                if (exitCode) {
+                    log.error(`${findings.filter(isErrorFinding).length} markdown error(s).`);
+                    process.exitCode = exitCode;
+                } else if (findings.length) {
+                    log.info(`${findings.length} advisory markdown finding(s).`);
                 } else {
                     log.info("Markdown is clean.");
                 }
@@ -1986,8 +1988,44 @@ function contentMigrateCommand() {
         builder: (yargs) =>
             yargs
                 .command(contentMigrateSpoilerCommand())
-                .demandCommand(1, "Choose content migrate spoiler."),
+                .command(contentMigrateAttributesCommand())
+                .demandCommand(1, "Choose content migrate spoiler or content migrate attributes."),
         handler: () => {},
+    };
+}
+
+/** Rewrite contextual attribute keys using their parsed source positions. */
+function contentMigrateAttributesCommand() {
+    return {
+        command: "attributes [paths..]",
+        describe: "Rewrite caption type, glyph size and ref form to kind, display and show",
+        builder: (yargs) =>
+            yargs
+                .positional("paths", {
+                    type: "string",
+                    describe: "Markdown files or directories; defaults to the content tree",
+                })
+                .option("check", {
+                    type: "boolean",
+                    default: false,
+                    describe: "Report changes without writing files",
+                }),
+        handler: (argv) => {
+            try {
+                const paths =
+                    argv.paths?.length ?
+                        argv.paths.map((entry) => path.resolve(entry))
+                    :   [loadPackConfig().paths.content];
+                const result = migrateAttributeFiles(paths, { check: argv.check });
+                for (const finding of result.findings) emitDiagnostic(finding);
+                log.info(
+                    `${argv.check ? "Would rewrite" : "Rewrote"} ${result.changed.length} of ${result.files} file(s).`,
+                );
+            } catch (err) {
+                reportFailure(err);
+                process.exitCode = 1;
+            }
+        },
     };
 }
 

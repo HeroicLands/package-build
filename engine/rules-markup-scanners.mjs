@@ -9,6 +9,18 @@ import { ownedBy, PIPELINE_STAGES } from "./diagnostic-rules.mjs";
 /** Rules for the findings of the body scanners: headings, footnotes, language runs and their Roman text, scanned verse, names, images, raw HTML, task lists and data-key case. */
 export const MARKUP_SCANNER_RULES = ownedBy(PIPELINE_STAGES, [
     {
+        code: "content.attribute-deprecated",
+        description: "A contextual attribute uses its canonical spelling.",
+    },
+    {
+        code: "content.attribute-unknown",
+        description: "An authored construct uses a recognized attribute.",
+    },
+    {
+        code: "content.heading-run-attribute",
+        description: "A heading's language, encoding or font is stated on a span.",
+    },
+    {
         code: "content.heading-attributes-invalid",
         description: "Braces that end a heading hold an attribute block.",
     },
@@ -192,19 +204,23 @@ export const MARKUP_SCANNER_RULES = ownedBy(PIPELINE_STAGES, [
     },
     {
         code: "name.ref-placement",
-        description: "A `ref=` attribute sits on a `.name` span, never on a wikilink.",
+        description: "An `addr=` or `ref=` attribute sits on a `.name` span, never on a wikilink.",
     },
     {
         code: "name.ref-data-type",
-        description: "A `.name` span with a `ref=` states no `data-type`.",
+        description: "A `.name` span's address and type agree.",
+    },
+    {
+        code: "name.ref-deprecated",
+        description: "A `.name` span uses `addr=` for its address.",
     },
     {
         code: "name.ref-invalid",
-        description: "A `ref=` value is a note address or a page-local key.",
+        description: "A name address is a note address or a page-local key.",
     },
     {
         code: "name.ref-unresolved",
-        description: "A `ref=` address names a note in the package or its declared dependencies.",
+        description: "A name address names a note in the package or its declared dependencies.",
     },
     {
         code: "content.html-tag",

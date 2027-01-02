@@ -5,7 +5,7 @@
  */
 
 /**
- * The `ref=` attribute of a `.name` span: the note a spelling belongs to, or a
+ * The `addr=` attribute of a `.name` span: the note a spelling belongs to, or a
  * page-local key for a subject with no note. Shape findings need no catalog;
  * resolution findings take the prepared name catalog.
  * @module
@@ -13,6 +13,9 @@
 
 import { rebaseNameSpans } from "./name-markup.mjs";
 import { scanSpans } from "./content-spans.mjs";
+import { isAddressSegment } from "./address-charset.mjs";
+import { parseAddress } from "./address.mjs";
+import { NOTE_VOCABULARY } from "./note-vocabulary.mjs";
 
 /** A page-local key: `#` then a word of letters, digits, `_` and `-`. */
 const LOCAL_KEY = /^#[\p{L}\p{N}][\p{L}\p{N}_-]*$/u;
@@ -28,12 +31,18 @@ const isName = (span) =>
 export const isLocalRef = (ref) => ref.startsWith("#");
 
 /**
- * The `ref` a span states.
+ * The address a span states, with its type supplied by `data-type` when needed.
  * @param {{attrs: ReadonlyArray<readonly [string, string]>}} span - A parsed span.
- * @returns {string|null} The value as written, or null when the span has none.
+ * @returns {string|null} The address or page-local key, or null when absent.
  */
 export function readNameRef(span) {
-    return span.attrs.find(([key]) => key === "ref")?.[1] ?? null;
+    const addr = span.attrs.find(([key]) => key === "addr")?.[1];
+    const value = addr ?? span.attrs.find(([key]) => key === "ref")?.[1];
+    const kind = span.attrs.find(([key]) => key === "data-type")?.[1];
+    if (value == null) return null;
+    return kind && !isLocalRef(value) && isAddressSegment(value) ?
+            `${kind.split("/")[0]}-${value}`
+        :   value;
 }
 
 /** A finding at a named attribute part, with the position left out when unknown. */
@@ -52,60 +61,82 @@ function at(span, key, part, file, rule, message, severity = "error") {
 /**
  * The `ref=` findings that depend on the span alone.
  * @param {ReadonlyArray<import("./names.mjs").ParsedNameSpan>} spans - Every parsed span, at file coordinates.
- * @param {{file?: string}} [options] - Authored source file.
+ * @param {{file?: string, types?: readonly string[]}} [options] - Authored source file and declared address types.
  * @returns {Array<{file?: string, line?: number, column?: number, severity: "error", rule: string, message: string}>} One error per defect.
  */
-export function nameRefFindings(spans, { file } = {}) {
+export function nameRefFindings(spans, { file, types = [] } = {}) {
     const findings = [];
     for (const span of spans) {
-        const ref = readNameRef(span);
-        if (ref === null) continue;
+        const key = span.attrs.some(([name]) => name === "addr") ? "addr" : "ref";
+        const ref = span.attrs.find(([name]) => name === key)?.[1];
+        if (ref === undefined) continue;
         if (!isName(span)) {
             findings.push(
                 at(
                     span,
-                    "ref",
+                    key,
                     "key",
                     file,
                     "name.ref-placement",
-                    "ref= belongs on a .name span; a wikilink never takes ref",
+                    `${key}= belongs on a .name span; a wikilink has its own address`,
                 ),
             );
             continue;
         }
-        if (span.attrs.some(([key]) => key === "data-type"))
+        const kind = span.attrs.find(([name]) => name === "data-type")?.[1];
+        if (
+            span.attrs.some(([name]) => name === "addr") &&
+            span.attrs.some(([name]) => name === "ref")
+        )
             findings.push(
-                at(
-                    span,
-                    "data-type",
-                    "key",
-                    file,
-                    "name.ref-data-type",
-                    "data-type is for a name with no note; the ref states the type",
-                ),
+                at(span, "ref", "key", file, "name.ref-invalid", "write addr= or ref=, not both"),
             );
         if (isLocalRef(ref) && !LOCAL_KEY.test(ref))
             findings.push(
                 at(
                     span,
-                    "ref",
+                    key,
                     "value",
                     file,
                     "name.ref-invalid",
-                    `ref ${JSON.stringify(ref)} must be a note address or a page-local key such as #jane`,
+                    `${key} ${JSON.stringify(ref)} must be a note address or a page-local key such as #jane`,
                 ),
             );
+        if (!isLocalRef(ref)) {
+            const qualified = parseAddress(
+                ref,
+                {
+                    package: "local",
+                    system: "note",
+                    types: new Set([...Object.keys(NOTE_VOCABULARY), ...types]),
+                },
+                { declared: true },
+            );
+            if (kind ? !isAddressSegment(ref) : qualified.reason)
+                findings.push(
+                    at(
+                        span,
+                        key,
+                        "value",
+                        file,
+                        "name.ref-invalid",
+                        kind ?
+                            `${key}= must be a shortcode when data-type is present`
+                        :   `${key}= must be a full note address when data-type is absent`,
+                    ),
+                );
+        }
     }
     return findings;
 }
 
 /**
- * Create the check that every note `ref=` of a note names a note.
+ * Check name addresses and report the deprecated `ref=` spelling.
  * @param {object} options - The lint's prepared inputs.
  * @param {import("./names.mjs").NameCatalog} options.catalog - Resolves an address to its note.
  * @param {Map<string, {raw: string, body: string, bodyLine?: number, bodyColumn?: number}>} [options.parsed] - Captured authored bodies.
  * @param {import("./content-session.mjs").ContentSyntax} [options.syntax] - Exact-text scanner projections.
- * @returns {(note: {file: string, raw: string}) => Array<{file: string, line?: number, column?: number, severity: "error"|"warning", rule: string, message: string}>} One finding per unresolved address.
+ * @returns {(note: {file: string, raw: string}) => Array<{file: string, line?: number, column?: number, severity: "error"|"warning", rule: string, message: string}>} Located findings.
  */
 export function createNameRefChecker({ catalog, parsed, syntax }) {
     return ({ file, raw }) => {
@@ -123,19 +154,48 @@ export function createNameRefChecker({ catalog, parsed, syntax }) {
             :   scanSpans(raw).names;
         const findings = [];
         for (const span of spans) {
+            const authoredKey = span.attrs.some(([key]) => key === "addr") ? "addr" : "ref";
+            if (authoredKey === "ref" && readNameRef(span) !== null)
+                findings.push(
+                    at(
+                        span,
+                        "ref",
+                        "key",
+                        file,
+                        "name.ref-deprecated",
+                        "ref= is deprecated; write addr=",
+                        "warning",
+                    ),
+                );
             const ref = readNameRef(span);
-            if (ref === null || isLocalRef(ref) || catalog.resolve(ref)) continue;
+            if (ref === null || isLocalRef(ref)) continue;
+            const entry = catalog.resolve(ref);
+            const kind = span.attrs.find(([key]) => key === "data-type")?.[1]?.split("/");
+            if (entry) {
+                if (kind && (entry.type !== kind[0] || (kind[1] && entry.subType !== kind[1])))
+                    findings.push(
+                        at(
+                            span,
+                            authoredKey,
+                            "value",
+                            file,
+                            "name.ref-data-type",
+                            `the note at ${JSON.stringify(ref)} does not match data-type`,
+                        ),
+                    );
+                continue;
+            }
             const invalid = catalog.addressProblem?.(ref);
             findings.push(
                 at(
                     span,
-                    "ref",
+                    authoredKey,
                     "value",
                     file,
                     invalid ? "name.ref-invalid" : "name.ref-unresolved",
                     invalid ?
-                        `ref ${JSON.stringify(ref)} must be a note address or a page-local key such as #jane`
-                    :   `ref ${JSON.stringify(ref)} names no note in this package or its declared dependencies`,
+                        `${authoredKey} ${JSON.stringify(ref)} must be a note address or a page-local key such as #jane`
+                    :   `${authoredKey} ${JSON.stringify(ref)} names no note in this package or its declared dependencies`,
                     invalid ? "error" : "warning",
                 ),
             );

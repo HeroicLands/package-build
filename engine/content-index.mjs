@@ -542,10 +542,12 @@ export function buildIndexRecord({
     marked.findings.push(
         ...nameRefFindings(
             rebaseNameSpans(
-                scannedSpans.spans.filter((span) => span.attrs.some(([key]) => key === "ref")),
+                scannedSpans.spans.filter((span) =>
+                    span.attrs.some(([key]) => key === "ref" || key === "addr"),
+                ),
                 origin,
             ),
-            { file: absPath ?? relPath },
+            { file: absPath ?? relPath, types: nameTypes },
         ),
     );
     if (marked.findings.length) {

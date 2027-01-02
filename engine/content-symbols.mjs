@@ -53,7 +53,7 @@ function symbolSpans(source) {
             const kind = ["glyph", "cartouche"].find((name) => parsed.classes.includes(name));
             const problems = { glyph: glyphProblems, cartouche: cartoucheProblems }[kind];
             if (!problems || problems(parsed).length) return [];
-            const { slug, frame, size, align, height, caption } = parsed.values;
+            const { slug, frame, size, display, align, height, caption } = parsed.values;
             return [
                 {
                     kind,
@@ -62,7 +62,7 @@ function symbolSpans(source) {
                     slug,
                     alt: span.visible.trim(),
                     ...(frame ? { frame } : {}),
-                    ...(size ? { size } : {}),
+                    ...(display || size ? { size: display ?? size } : {}),
                     ...(align ? { align } : {}),
                     ...(height ? { height } : {}),
                     ...(caption ? { caption } : {}),

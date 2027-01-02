@@ -636,8 +636,10 @@ export function markdownToTypst(markdown, opts = {}) {
                         insideAdmonition: false,
                     });
                     const anchor = block.id ? ` <${sectionLabel(anchorPrefix, block.id)}>` : "";
+                    const title =
+                        block.title ? `#strong[${inlineMarkup(block.title, ctx)}]\n\n` : "";
                     output.push(
-                        `\n#block(width: 100%)[${scriptWrapped(content, block.classes, block.attributes)}]${anchor}\n`,
+                        `\n#block(width: 100%)[${title}${scriptWrapped(content, block.classes, block.attributes)}]${anchor}\n`,
                     );
                     cursor = block.end + 1;
                     continue;
@@ -696,6 +698,8 @@ export function markdownToTypst(markdown, opts = {}) {
                 definitions,
             ),
         );
+        if (caption.attributes?.title)
+            out.push(`\n#strong[${inlineMarkup(caption.attributes.title, ctx)}]\n\n`);
         const block = lines.slice(caption.bodyStart, caption.bodyEnd).join("\n");
         // A grouped figure's images are rendered through the same call that
         // reads `ctx.caption`, so `renderImage` needs to know which one is
@@ -826,7 +830,11 @@ function renderBlock(tokens, i, out, ctx) {
             const poem = token.meta.verse;
             const content = workVerse(token, poem, ctx);
             const anchor = poem?.id ? ` <${sectionLabel(ctx.anchorPrefix, poem.id)}>` : "";
-            out.push(`\n#block(width: 100%)[${content}]${anchor}\n`);
+            const title =
+                poem?.attributes?.title ?
+                    `#strong[${inlineMarkup(poem.attributes.title, ctx)}]\n\n`
+                :   "";
+            out.push(`\n#block(width: 100%)[${title}${content}]${anchor}\n`);
             return 1;
         }
         case "page_break":
@@ -849,7 +857,7 @@ function renderBlock(tokens, i, out, ctx) {
                 const spec = ALERT_TYPES[alert.type];
                 const icon = `#image(bytes("${escapeTypstString(spec.svg.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ').replaceAll("currentColor", colors[alert.type]))}"), format: "svg", width: 0.9em, height: 0.9em)`;
                 const anchor = alert.id ? ` <${sectionLabel(ctx.anchorPrefix, alert.id)}>` : "";
-                const box = `\n#block(width: 100%, stroke: (left: 2pt + rgb("${colors[alert.type]}")), inset: 8pt, above: 0.7em, below: 0.7em)[#text(fill: rgb("${colors[alert.type]}"), weight: "bold")[${icon} ${inlineMarkup(alert.title ?? alert.attributes?.title ?? spec.title, ctx)}]\n\n${inner}]${anchor}\n\n`;
+                const box = `\n#block(width: 100%, stroke: (left: 2pt + rgb("${colors[alert.type]}")), inset: 8pt, above: 0.7em, below: 0.7em)[#text(fill: rgb("${colors[alert.type]}"), weight: "bold")[${icon} ${inlineMarkup(alert.title ?? alert.attributes?.title ?? spec.title, ctx)}]\n\n${scriptWrapped(inner, alert.classes, alert.attributes)}]${anchor}\n\n`;
                 out.push(alert.classes?.includes("border") ? figureBorder(box) : box);
             } else out.push(`\n#quote(block: true)[${inner}]\n\n`);
             return end - i + 1;
@@ -1097,7 +1105,7 @@ function inlineMarkup(text, ctx) {
 function captionMarkup(caption, ctx) {
     const label = escapeTypst(caption.label);
     return caption.hasCaption ?
-            `${label ? `${label}: ` : ""}${inlineMarkup(caption.caption, ctx)}`
+            `${label ? `${label}: ` : ""}${scriptWrapped(inlineMarkup(caption.caption, ctx), caption.classes, caption.attributes)}`
         :   label;
 }
 
@@ -1283,7 +1291,10 @@ function scrollBlock(token, ctx) {
     // A zero-width space lets a line break between two columns and adds no
     // width; panels of several columns are kept a column gap apart.
     const between = scroll.cols === undefined ? "\u200B" : "#h(1em, weak: true) ";
-    return `\n#block(width: 100%)[#set text(dir: rtl)\n${boxes.join(between)}\n]\n\n`;
+    const title =
+        scroll.attributes.title ? `#strong[${inlineMarkup(scroll.attributes.title, ctx)}]\n\n` : "";
+    const anchor = scroll.id ? ` <${sectionLabel(ctx.anchorPrefix, scroll.id)}>` : "";
+    return `\n#block(width: 100%)[${title}#set text(dir: rtl)\n${boxes.join(between)}\n]${anchor}\n\n`;
 }
 
 /**
@@ -1787,8 +1798,9 @@ function renderGlyph(children, i, ctx) {
     const typst =
         frame === "tablet" ?
             `#box(fill: rgb("#ece1c8"), inset: (x: 0.3em, y: 0.15em), radius: 0.2em, baseline: 25%, ${picture})`
-        : open.attrGet?.("size") === "block" ? `#align(center, ${picture})`
-        : `#box(baseline: 25%, ${picture})`;
+        : (open.attrGet?.("display") ?? open.attrGet?.("size")) === "block" ?
+            `#align(center, ${picture})`
+        :   `#box(baseline: 25%, ${picture})`;
     return { typst, close };
 }
 

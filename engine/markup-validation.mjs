@@ -13,6 +13,8 @@ import { scanSpans } from "./content-spans.mjs";
 import { markupAnchorFindings } from "./anchors.mjs";
 import { verseRegions } from "./verse-regions.mjs";
 import { matchAllOutsideCode } from "./code-fences.mjs";
+import { attributeFindings } from "./attribute-findings.mjs";
+import { scanHeadingAttributes } from "./heading-attributes.mjs";
 
 /** The opening of a shortcode: `{{<` or `{{%`. */
 const SHORTCODE = /\{\{[<%]/g;
@@ -78,6 +80,9 @@ export function markupFindings(source, file, syntax, runs, { includeAnchors = fa
         ...verseErrors,
         ...(marked?.errors ?? []),
         ...shortcodeErrors(body),
+        ...scanHeadingAttributes(body).errors.filter(
+            (error) => error.rule === "content.heading-run-attribute",
+        ),
     ].map((error) => ({
         file,
         ...error,
@@ -88,5 +93,9 @@ export function markupFindings(source, file, syntax, runs, { includeAnchors = fa
         ...warning,
         severity: "warning",
     }));
-    return [...errors, ...warnings];
+    return [
+        ...errors,
+        ...warnings,
+        ...attributeFindings(body, spans).map((finding) => ({ file, ...finding })),
+    ];
 }

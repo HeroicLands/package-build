@@ -27,6 +27,8 @@
  * @module
  */
 
+import { ATTRIBUTE_SCHEMAS } from "./attribute-schema.mjs";
+
 /**
  * Text safe inside a double-quoted attribute or an element.
  * @param {string} value - Authored text.
@@ -50,9 +52,9 @@ export const GLYPH_SIZES = Object.freeze(["inline", "block"]);
 export const CARTOUCHE_ALIGNS = Object.freeze(["left", "right"]);
 
 /** The attribute keys a glyph takes. */
-export const GLYPH_KEYS = Object.freeze(["slug", "frame", "size"]);
+export const GLYPH_KEYS = ATTRIBUTE_SCHEMAS.glyph;
 /** The attribute keys a cartouche takes. */
-export const CARTOUCHE_KEYS = Object.freeze(["slug", "align", "height", "caption"]);
+export const CARTOUCHE_KEYS = ATTRIBUTE_SCHEMAS.cartouche;
 
 /**
  * The units a cartouche height may be written in: every one a printed page
@@ -149,10 +151,16 @@ export function glyphProblemFindings(parsed) {
             rule: "content.glyph-frame",
             message: `frame \`${values.frame}\` is not one of ${GLYPH_FRAMES.join(", ")}`,
         });
-    if (Object.hasOwn(values, "size") && !GLYPH_SIZES.includes(values.size))
+    if (Object.hasOwn(values, "size") && Object.hasOwn(values, "display"))
         problems.push({
             rule: "content.glyph-size",
-            message: `size \`${values.size}\` is not one of ${GLYPH_SIZES.join(", ")}`,
+            message: "a glyph takes display= or size=, not both",
+        });
+    const display = values.display ?? values.size;
+    if (display !== undefined && !GLYPH_SIZES.includes(display))
+        problems.push({
+            rule: "content.glyph-size",
+            message: `display \`${display}\` is not one of ${GLYPH_SIZES.join(", ")}`,
         });
     return problems;
 }

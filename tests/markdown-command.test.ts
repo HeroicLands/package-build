@@ -42,7 +42,11 @@ const run = (...args: string[]) => {
         encoding: "utf8",
     });
     const lines = `${r.stdout}${r.stderr}`.split("\n").filter((line) => /^[^\s[]/.test(line));
-    return { status: r.status, diagnostics: lines.filter((line) => line.includes(": error: ")) };
+    return {
+        status: r.status,
+        diagnostics: lines.filter((line) => line.includes(": error: ")),
+        warnings: lines.filter((line) => line.includes(": warning: ")),
+    };
 };
 
 beforeEach(() => {
@@ -59,6 +63,43 @@ const BAD_A =
 const BAD_B = "---\nk: v\n---\n# T\n\nA *b* c.\n\n[ref][missing]\n";
 
 describe("package-build markdown findings", () => {
+    it(
+        "reports accepted attribute aliases without failing the library or command",
+        async () => {
+            write("alias.md", "# Title\n\n: A caption {type=prose}\n\nA paragraph.\n");
+            const checked = await lintMarkdown(root);
+            expect(checked.exitCode).toBe(0);
+            expect(checked.findings).toMatchObject([
+                { severity: "warning", rule: "content.attribute-deprecated" },
+            ]);
+            const result = run();
+            expect(result.status).toBe(0);
+            expect(result.diagnostics).toEqual([]);
+            expect(result.warnings).toHaveLength(1);
+            expect(result.warnings[0]).toContain("[content.attribute-deprecated]");
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "keeps real markdown errors blocking and permits their fixes beside warnings",
+        () => {
+            write("alias.md", "# Title\n\n: A caption {type=prose}\n\nA *paragraph*.\n");
+            const checked = run();
+            expect(checked.status).toBe(1);
+            expect(checked.diagnostics.some((line) => line.includes("MD049"))).toBe(true);
+            expect(checked.warnings).toHaveLength(1);
+            const fixed = run("--fix");
+            expect(fixed.status).toBe(0);
+            expect(fixed.warnings).toHaveLength(1);
+            expect(fs.readFileSync(path.join(root, "alias.md"), "utf8")).toContain(
+                "A _paragraph_.",
+            );
+            expect(fs.readFileSync(path.join(root, "alias.md"), "utf8")).toContain("type=prose");
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
     it(
         "prints each finding as path:line:column: error: message and exits 1",
         () => {

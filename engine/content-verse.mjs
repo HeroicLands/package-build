@@ -13,6 +13,7 @@ import { inlineSyntaxRanges, verseRegions } from "./verse-regions.mjs";
 import { blockTokens } from "./markdown-blocks.mjs";
 import { slugify } from "./content-slug.mjs";
 import { scanSpans, spanMarkdownPlugin } from "./content-spans.mjs";
+import { ATTRIBUTE_SCHEMAS } from "./attribute-schema.mjs";
 import {
     parseExtensionAttributes,
     refusedAttributes,
@@ -96,14 +97,9 @@ export function rightToLeft(text) {
 
 /** The authored attributes of a verse div. */
 export const VERSE_KEYS = Object.freeze([
-    "form",
-    "scan",
-    "lang",
-    "font",
-    "enc",
-    "work",
-    "dir",
-    "data-pagefind-ignore",
+    ...ATTRIBUTE_SCHEMAS.verse,
+    ...ATTRIBUTE_SCHEMAS.universal,
+    ...ATTRIBUTE_SCHEMAS.fence,
 ]);
 
 /**
@@ -162,6 +158,7 @@ export function scanVerse(source, { checkWorks = true } = {}) {
                 errors.push({
                     ...at,
                     column: keyColumn(lines[region.start], key),
+                    severity: "warning",
                     rule: "content.verse-attribute-refused",
                     message: `${key}= is not a verse attribute`,
                 });
@@ -961,6 +958,11 @@ export function renderVerse(source, { verses = new Map() } = {}) {
         output.push(
             "",
             `${container ? openingPrefix : indent}<div ${attrs.join(" ")}>`,
+            ...(block.attributes.title ?
+                [
+                    `${continuation}<header class="block-title">${escape(block.attributes.title)}</header>`,
+                ]
+            :   []),
             blank,
             ...verseMarkdown(block.body, {
                 labelled,

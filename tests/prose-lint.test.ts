@@ -68,6 +68,49 @@ describe("the shared configuration", () => {
 });
 
 describe("package-build format", () => {
+    it(
+        "formats beside attribute warnings and keeps formatting and markup errors blocking",
+        async () => {
+            const bin = fileURLToPath(new URL("../bin/package-build.mjs", import.meta.url));
+            const file = write(
+                "alias.md",
+                "# Title\n\n: A caption {type=prose}\n\nSome   *emphasis*    here.\n",
+            );
+            const checked = await checkFormatting(root);
+            expect(checked.findings).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({
+                        rule: "content.attribute-deprecated",
+                        severity: "warning",
+                    }),
+                    expect.objectContaining({ rule: "prose.not-formatted", severity: "error" }),
+                ]),
+            );
+            const run = (...args: string[]) =>
+                spawnSync(process.execPath, [bin, "format", ...args, "alias.md"], {
+                    cwd: root,
+                    encoding: "utf8",
+                });
+            expect(run().status).toBe(1);
+            const written = run("--write");
+            expect(written.status).toBe(0);
+            expect(`${written.stdout}${written.stderr}`).toContain(
+                "[content.attribute-deprecated]",
+            );
+            expect(fs.readFileSync(file, "utf8")).toContain("Some _emphasis_ here.");
+            expect(run().status).toBe(0);
+            const invalid = "# Title {lang=en}\n";
+            fs.writeFileSync(file, invalid);
+            const refused = run("--write");
+            expect(refused.status).toBe(1);
+            expect(`${refused.stdout}${refused.stderr}`).toContain(
+                "[content.heading-run-attribute]",
+            );
+            expect(fs.readFileSync(file, "utf8")).toBe(invalid);
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
     it("reports an unformatted file and leaves it alone", () => {
         const file = write("a.md", "Some   *emphasis*    here.\n");
         return checkFormatting(root).then((r) => {

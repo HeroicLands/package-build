@@ -1783,15 +1783,21 @@ export const CONSTRUCTS: Record<string, Construct> = {
 
     "glyph-tablet": {
         summary: "A glyph with frame=tablet sits in a stone tablet.",
-        probe: "[the sun god]{.glyph slug=ra frame=tablet}",
-        foundry: { sees: [/<span class="glyph glyph-tablet"><img [^>]*alt="the sun god"/] },
-        web: { sees: [/<span class="glyph glyph-tablet"><img [^>]*alt="the sun god"/] },
+        probe: "[the sun god]{.glyph slug=ra frame=tablet display=inline}",
+        foundry: {
+            sees: [/<span class="glyph glyph-tablet glyph-inline"><img [^>]*alt="the sun god"/],
+        },
+        web: {
+            sees: [/<span class="glyph glyph-tablet glyph-inline"><img [^>]*alt="the sun god"/],
+        },
         preview: {
-            sees: [/\{\.glyph slug=ra frame=tablet\}/],
+            sees: [/\{\.glyph slug=ra frame=tablet display=inline\}/],
             differs: SOURCE_ONLY,
             bufferOnly: true,
         },
-        indexed: { sees: [/<span class="glyph glyph-tablet"><img [^>]*alt="the sun god"/] },
+        indexed: {
+            sees: [/<span class="glyph glyph-tablet glyph-inline"><img [^>]*alt="the sun god"/],
+        },
         book: {
             sees: [
                 /#box\(fill: rgb\("#ece1c8"\)[^\n]*image\("parity-parity\/assets\/icons\/ra\.svg"/,
