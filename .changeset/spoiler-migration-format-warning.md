@@ -4,4 +4,4 @@
 
 **Builds and commands**
 
-- Spoiler migration reports notes whose frontmatter needs formatting after the rewrite.
+- Spoiler migration reports notes whose front matter needs formatting after the rewrite.

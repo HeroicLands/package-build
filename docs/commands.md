@@ -2395,7 +2395,8 @@ nothing to change. Each `secret` spelling the command cannot place is a
 `migrate.spoiler-unplaced` warning. Without paths, the command reads the
 content tree. A rewritten note whose front matter needs formatting produces a
 `migrate.spoiler-format` warning in both check and write modes; run
-`package-build format --write` to format the note.
+`package-build format --write` to format the note. This warning checks only
+front matter; `package-build format --check` checks the whole note.
 
 **OPTIONS**
 

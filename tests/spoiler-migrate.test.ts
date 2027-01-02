@@ -24,8 +24,8 @@ import {
     migrateSpoilerSource,
     proveSpoilerMigration,
 } from "../engine/spoiler-migrate.mjs";
-import { SUBPROCESS_TEST_TIMEOUT } from "./subprocess-timeout.js";
 import { formatNoteFrontmatter } from "../engine/note-format.mjs";
+import { SUBPROCESS_TEST_TIMEOUT } from "./subprocess-timeout.js";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 

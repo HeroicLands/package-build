@@ -890,7 +890,7 @@ export function migrateSpoilerFiles(paths, { check = false } = {}) {
                 file,
                 severity: "warning",
                 rule: "migrate.spoiler-format",
-                message: "rewritten frontmatter is not formatted; run package-build format --write",
+                message: "front matter is not formatted; run package-build format --write",
             });
         if (!check) fs.writeFileSync(file, result.text);
     }
