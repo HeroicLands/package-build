@@ -483,6 +483,24 @@ describe("the command", () => {
     );
 
     it(
+        "reports body formatting in both check and write modes",
+        () => {
+            root = fs.mkdtempSync(path.join(os.tmpdir(), "spoiler-migrate-"));
+            const file = path.join(root, "body.md");
+            const source = note("type: lore", "#   Heading\n\n:::secret\nHidden.\n:::\n");
+            fs.writeFileSync(file, source);
+            expect(formatNoteFrontmatter(source)).toBe(source);
+            for (const args of [[file, "--check"], [file]]) {
+                const result = run(...args);
+                expect(result.status).toBe(0);
+                expect(result.stderr).toContain("[migrate.spoiler-format]");
+            }
+            expect(fs.readFileSync(file, "utf8")).toBe(source.replace(":::secret", ":::spoiler"));
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
         "exits 0 and prints the counts when every note is proved",
         () => {
             root = fs.mkdtempSync(path.join(os.tmpdir(), "spoiler-migrate-"));

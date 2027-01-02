@@ -88,6 +88,24 @@ const CONVENTION_PROBES = Object.freeze({ code: "index.mjs", markdown: "README.m
 /** The one line a consumer writes to adopt the shared configuration verbatim. */
 const SHARED_CONFIG_RE_EXPORT = 'export { default } from "@heroiclands/package-build/prettier";';
 
+/** Format one note with the same rules as the formatting command. */
+export async function formatNoteText(
+    input,
+    file,
+    { prettier: supplied, options: suppliedOptions, markdown = true } = {},
+) {
+    const prettier = supplied ?? (await import("prettier"));
+    const local =
+        suppliedOptions ? undefined : await prettier.resolveConfig(file, { editorconfig: false });
+    const options = suppliedOptions ?? {
+        ...(local ?? sharedPrettierOptionsFor(file)),
+        filepath: file,
+    };
+    const protectedSource = markdown ? protectVerseSource(input) : undefined;
+    const output = await prettier.format(protectedSource?.markdown ?? input, options);
+    return formatNoteFrontmatter(protectedSource ? protectedSource.restore(output) : output);
+}
+
 /**
  * Check — or rewrite — every file Prettier claims, under one root.
  *
@@ -155,16 +173,12 @@ export async function checkFormatting(root, opts = {}) {
             }
         }
 
-        const format = async (input) => {
-            const protectedSource =
-                ["markdown", "mdx"].includes(info.inferredParser) ?
-                    protectVerseSource(input)
-                :   undefined;
-            const output = await prettier.format(protectedSource?.markdown ?? input, options);
-            return formatNoteFrontmatter(
-                protectedSource ? protectedSource.restore(output) : output,
-            );
-        };
+        const format = (input) =>
+            formatNoteText(input, file, {
+                prettier,
+                options,
+                markdown: ["markdown", "mdx"].includes(info.inferredParser),
+            });
 
         // A file Prettier cannot parse is a finding, not a crash. Its own CLI
         // reports the syntax error and carries on to the next file, and a

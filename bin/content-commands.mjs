@@ -38,7 +38,7 @@ import { isErrorFinding, referenceSeverity } from "../engine/reference-warnings.
 import { buildInfo, listInfoAssets } from "../engine/info-build.mjs";
 import { checkCommandDocumentation } from "../engine/command-documentation-check.mjs";
 import { settlementCommand } from "./settlement-command.mjs";
-import { migrateSpoilerFiles } from "../engine/spoiler-migrate.mjs";
+import { migrateSpoilerFiles, migrateSpoilerSource } from "../engine/spoiler-migrate.mjs";
 import crypto from "node:crypto";
 import fs from "fs";
 import path from "node:path";
@@ -132,7 +132,12 @@ import {
     languageNoteFindings,
     lexiconEntries,
 } from "../engine/encoding-lexicon.mjs";
-import { checkFormatting, checkPrettierConventions, lintMarkdown } from "../engine/prose-lint.mjs";
+import {
+    checkFormatting,
+    checkPrettierConventions,
+    formatNoteText,
+    lintMarkdown,
+} from "../engine/prose-lint.mjs";
 import { lintProse, scoreProseTree } from "../engine/readability-lint.mjs";
 import { checkHomepage, loadPackageBuildConfig } from "../config.mjs";
 import {
@@ -2012,7 +2017,7 @@ function contentMigrateSpoilerCommand() {
                     default: false,
                     describe: "Prove and count the rewrite without writing any file",
                 }),
-        handler: (argv) => {
+        handler: async (argv) => {
             try {
                 const paths =
                     argv.paths?.length ?
@@ -2021,7 +2026,32 @@ function contentMigrateSpoilerCommand() {
                 const { files, changed, counts, findings } = migrateSpoilerFiles(paths, {
                     check: argv.check,
                 });
-                for (const finding of findings) emitDiagnostic(finding);
+                // The synchronous API reports front matter; the command checks the whole rewritten note.
+                const allFindings = findings.filter(
+                    (finding) => finding.rule !== "migrate.spoiler-format",
+                );
+                for (const file of changed) {
+                    const source = fs.readFileSync(file, "utf8");
+                    const rewritten = argv.check ? migrateSpoilerSource(source).text : source;
+                    try {
+                        if ((await formatNoteText(rewritten, file)) !== rewritten)
+                            allFindings.push({
+                                file,
+                                severity: "warning",
+                                rule: "migrate.spoiler-format",
+                                message:
+                                    "rewritten note is not formatted; run package-build format --write",
+                            });
+                    } catch {
+                        allFindings.push({
+                            file,
+                            severity: "warning",
+                            rule: "migrate.spoiler-format",
+                            message: "rewritten note could not be checked for formatting",
+                        });
+                    }
+                }
+                for (const finding of allFindings) emitDiagnostic(finding);
                 const marks = Object.entries(counts)
                     .map(([kind, count]) => `${kind} ${count}`)
                     .join(", ");

@@ -22,7 +22,7 @@ export const TOOLING_CHECK_RULES = ownedBy(
         },
         {
             code: "migrate.spoiler-format",
-            description: "A rewritten note's front matter uses the note formatter's layout.",
+            description: "A rewritten note uses the note formatter's layout.",
         },
         {
             code: "migrate.spoiler-unreadable",
