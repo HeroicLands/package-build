@@ -369,6 +369,34 @@
 }
 
 /*
+ * Teng Chou is drawn small in its em, so text in it is set at
+ * `--teng-chou-scale` times the surrounding size. The scale is applied once: a
+ * run nested in another Teng Chou run keeps the size it inherits. The column
+ * width, column pitch and scroll sizes are in em of the scaled element, so they
+ * grow with it. An inline run keeps a line height of one so that it does not
+ * open its line. Other faces take their own `--script-scale` the same way.
+ */
+:is(.journal-entry-page, .journal-entry-content, .editor-content, .prosemirror) {
+    --teng-chou-scale: 1.5;
+}
+
+:is(.journal-entry-page, .journal-entry-content, .editor-content, .prosemirror) .hl-teng-chou {
+    --script-scale: var(--teng-chou-scale, 1.5);
+    font-size: calc(1em * var(--script-scale, 1));
+}
+
+:is(.journal-entry-page, .journal-entry-content, .editor-content, .prosemirror)
+    .hl-teng-chou
+    .hl-teng-chou {
+    font-size: inherit;
+}
+
+:is(.journal-entry-page, .journal-entry-content, .editor-content, .prosemirror)
+    span.hl-teng-chou:not(.verse-native) {
+    line-height: 1;
+}
+
+/*
  * Emphasis in a script follows the script's convention, never a weight or a
  * slant the face does not have: the element keeps the face's Regular, and its
  * class sets the convention. The rubric is carried by colour alone, so each

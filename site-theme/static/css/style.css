@@ -3164,6 +3164,16 @@ summary.info-sidebar-title::after {
 .single-content .scroll[data-rows] { inline-size:calc(var(--scroll-rows) * 1em); }
 .single-content .scroll[data-cols] { block-size:calc(var(--scroll-cols) * 1.5em); }
 .single-content .scroll p { margin:0; text-indent:0; }
+/* Teng Chou is drawn small in its em, so text in it is set at `--teng-chou-scale`
+   times the surrounding size (tune it on :root). The scale is applied once: a
+   run nested in another Teng Chou run keeps the size it inherits. The column
+   width, column pitch and scroll sizes are in em of the scaled element, so they
+   grow with it. An inline run keeps a line height of one so that it does not
+   open its line. Other faces take their own `--script-scale` the same way. */
+:root { --teng-chou-scale: 1.5; }
+.hl-teng-chou { --script-scale: var(--teng-chou-scale, 1.5); font-size:calc(1em * var(--script-scale, 1)); }
+.hl-teng-chou .hl-teng-chou { font-size:inherit; }
+span.hl-teng-chou:not(.verse-native) { line-height:1; }
 .font-serif { font-family:var(--font-body); }
 .font-sans { font-family:sans-serif; }
 .font-mono { font-family:var(--font-mono); }

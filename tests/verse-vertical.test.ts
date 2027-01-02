@@ -333,6 +333,26 @@ describe("the site, the preview and Foundry", () => {
             );
         }
     });
+    it("sets Teng Chou larger, once, on the site and in Foundry", () => {
+        const base = fs.readFileSync(
+            path.join(HERE, "..", "assets", "styles", "content-base.css"),
+            "utf8",
+        );
+        const site = fs.readFileSync(
+            path.join(HERE, "..", "site-theme", "static", "css", "style.css"),
+            "utf8",
+        );
+        for (const css of [base, site]) {
+            expect(css).toMatch(/--teng-chou-scale:\s*1\.5/);
+            expect(css).toMatch(
+                /\.hl-teng-chou\s*\{[^}]*font-size:\s*calc\(1em \* var\(--script-scale, 1\)\)/,
+            );
+            expect(css).toMatch(/\.hl-teng-chou\s+\.hl-teng-chou\s*\{[^}]*font-size:\s*inherit/);
+            expect(css).toMatch(
+                /span\.hl-teng-chou:not\(\.verse-native\)\s*\{[^}]*line-height:\s*1/,
+            );
+        }
+    });
 });
 
 describe("the class", () => {
